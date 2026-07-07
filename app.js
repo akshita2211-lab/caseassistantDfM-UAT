@@ -53,13 +53,32 @@ function htmlToPlainText(html) {
   return tmp.textContent || '';
 }
 
+/* ── Word-wrap helper: insert <wbr> every 15 words in plain-text runs ── */
+function wrapLongText(html) {
+  // Only process text nodes inside the html, leave tags intact
+  return html.replace(/>([\s\S]*?)</g, (match, text) => {
+    if (!text.trim()) return match;
+    const wrapped = text.split('\n').map(line => {
+      const words = line.split(/(\s+)/);
+      let count = 0;
+      return words.map(chunk => {
+        if (/\S/.test(chunk)) count++;
+        if (count > 0 && count % 15 === 0 && /\S/.test(chunk)) return chunk + '<wbr>';
+        return chunk;
+      }).join('');
+    }).join('\n');
+    return '>' + wrapped + '<';
+  });
+}
+
 function buildHTMLTable(rows) {
-  const base = 'border:1px solid #ccc;padding:6px 10px;vertical-align:top;word-break:break-word;';
-  const th = base + 'background:#f0f4fa;font-weight:700;white-space:nowrap;';
+  const base = 'border:1px solid #ccc;padding:6px 10px;vertical-align:top;word-break:break-word;overflow-wrap:anywhere;max-width:600px;';
+  const th = base + 'background:#f0f4fa;font-weight:700;white-space:nowrap;max-width:180px;';
   const td = base + 'white-space:pre-wrap;';
-  let html = '<table style="border-collapse:collapse;table-layout:auto;font-family:Segoe UI,Arial,sans-serif;font-size:13px;">';
+  let html = '<table style="border-collapse:collapse;table-layout:fixed;width:100%;font-family:Segoe UI,Arial,sans-serif;font-size:13px;">';
   for (const [label, content] of rows) {
-    html += `<tr><td style="${th}">${escapeHtml(label)}</td><td style="${td}">${content || '<em style="color:#aaa">—</em>'}</td></tr>`;
+    const safeContent = content ? wrapLongText(content) : '<em style="color:#aaa">—</em>';
+    html += `<tr><td style="${th}">${escapeHtml(label)}</td><td style="${td}">${safeContent}</td></tr>`;
   }
   return html + '</table>';
 }
@@ -118,26 +137,6 @@ function showToast(id, msg, isError = false) {
   t._timer = setTimeout(() => t.classList.add('hidden'), 2600);
 }
 
-/* ── Power Automate click logger ────────────────────────
-   Paste your HTTP trigger URL below once Power Automate
-   is set up. Until then, logging is silently skipped.
-   ─────────────────────────────────────────────────────── */
-const POWER_AUTOMATE_URL = 'YOUR_POWER_AUTOMATE_HTTP_TRIGGER_URL_HERE';
-
-async function logClickToExcel(payload) {
-  if (!POWER_AUTOMATE_URL || POWER_AUTOMATE_URL.startsWith('YOUR_')) return;
-  try {
-    await fetch(POWER_AUTOMATE_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      keepalive: true  // fires even if page navigates away
-    });
-  } catch (e) {
-    console.warn('Usage log failed (non-blocking):', e.message);
-  }
-}
-
 /* ══════════════════════════════════════════════════════ */
 document.addEventListener('DOMContentLoaded', () => {
 
@@ -149,6 +148,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const othersW   = document.getElementById('othersWrap');
   const othersEl  = document.getElementById('othersText');
   const dateEl    = document.getElementById('nextdate');
+
+  // Business Impact refs
+  const biUsers     = document.getElementById('bi-users');
+  const biFinancial = document.getElementById('bi-financial');
+  const biFinWrap   = document.getElementById('bi-financial-wrap');
+  const biFinDetail = document.getElementById('bi-financial-detail');
+  const biDeadline  = document.getElementById('bi-deadline');
+  const biClient    = document.getElementById('bi-client');
+  const biFirsttime = document.getElementById('bi-firsttime');
+  const biComments  = document.getElementById('bi-comments');
 
   /* ── Views ── */
   function showView(id) {
@@ -214,6 +223,16 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   othersEl.addEventListener('input', () => { othersEl.classList.remove('error'); setError('err-others', null, false); });
 
+  /* ── Financial Risk → show specify ── */
+  biFinancial.addEventListener('change', () => {
+    biFinWrap.classList.toggle('hidden', biFinancial.value !== 'Yes');
+    if (biFinancial.value !== 'Yes') { biFinDetail.value = ''; biFinDetail.classList.remove('error'); setError('err-bi-financial-detail', null, false); }
+    biFinancial.classList.remove('error'); setError('err-bi-financial', null, false);
+  });
+  [biUsers, biDeadline, biClient, biFirsttime].forEach(el => {
+    el.addEventListener('change', () => { el.classList.remove('error'); setError(`err-bi-${el.id.replace('bi-','').replace('-','').replace('firsttime','firsttime')}`, null, false); });
+  });
+
   /* ── Validation ── */
   function validate() {
     let ok = true;
@@ -231,6 +250,23 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const dateEmpty = !dateEl.innerText.trim();
     setError('err-nextdate', 'wrap-nextdate', dateEmpty); if (dateEmpty) ok = false;
+
+    // Business Impact
+    const biFields = [
+      ['bi-users',     biUsers,     'err-bi-users'],
+      ['bi-financial', biFinancial, 'err-bi-financial'],
+      ['bi-deadline',  biDeadline,  'err-bi-deadline'],
+      ['bi-client',    biClient,    'err-bi-client'],
+      ['bi-firsttime', biFirsttime, 'err-bi-firsttime'],
+    ];
+    for (const [, el, errId] of biFields) {
+      if (!el.value) { setError(errId, null, true); el.classList.add('error'); ok = false; }
+      else           { setError(errId, null, false); el.classList.remove('error'); }
+    }
+    if (biFinancial.value === 'Yes' && !biFinDetail.value.trim()) {
+      setError('err-bi-financial-detail', null, true); biFinDetail.classList.add('error'); ok = false;
+    }
+
     return ok;
   }
 
@@ -243,6 +279,15 @@ document.addEventListener('DOMContentLoaded', () => {
       pending:  selectEl.value,
       others:   othersEl.value.trim(),
       date:     dateEl.innerText.trim(),
+      bi: {
+        users:         biUsers.value,
+        financial:     biFinancial.value,
+        financialDetail: biFinDetail.value.trim(),
+        deadline:      biDeadline.value,
+        client:        biClient.value,
+        firsttime:     biFirsttime.value,
+        comments:      biComments.value.trim(),
+      },
       savedAt:  new Date().toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' })
     };
   }
@@ -259,6 +304,12 @@ document.addEventListener('DOMContentLoaded', () => {
     othersW.classList.add('hidden'); othersEl.value = ''; othersEl.classList.remove('error');
     ['err-issue','err-action','err-pending','err-others','err-nextdate'].forEach(id => document.getElementById(id).classList.add('hidden'));
     ['wrap-issue','wrap-action','wrap-nextdate'].forEach(id => document.getElementById(id).classList.remove('error'));
+    // Business Impact
+    biUsers.value = ''; biFinancial.value = ''; biDeadline.value = ''; biClient.value = ''; biFirsttime.value = '';
+    biFinDetail.value = ''; biComments.value = '';
+    biFinWrap.classList.add('hidden');
+    [biUsers, biFinancial, biDeadline, biClient, biFirsttime, biFinDetail].forEach(el => el.classList.remove('error'));
+    ['err-bi-users','err-bi-financial','err-bi-deadline','err-bi-client','err-bi-firsttime','err-bi-financial-detail'].forEach(id => document.getElementById(id).classList.add('hidden'));
   }
 
   /* ── Restore state into fields ── */
@@ -270,11 +321,22 @@ document.addEventListener('DOMContentLoaded', () => {
     othersEl.value     = s.others  || '';
     dateEl.innerHTML   = s.date    || '';
     othersW.classList.toggle('hidden', s.pending !== 'Others');
+    // Business Impact
+    const bi = s.bi || {};
+    biUsers.value     = bi.users     || '';
+    biFinancial.value = bi.financial || '';
+    biFinDetail.value = bi.financialDetail || '';
+    biDeadline.value  = bi.deadline  || '';
+    biClient.value    = bi.client    || '';
+    biFirsttime.value = bi.firsttime || '';
+    biComments.value  = bi.comments  || '';
+    biFinWrap.classList.toggle('hidden', bi.financial !== 'Yes');
   }
 
   /* ══ SAVE (explicit + dedupe across ALL fields — only merges on exact match) ══ */
   function entryKey(s) {
     const norm = (html) => htmlToPlainText(html || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const bi = s.bi || {};
     return [
       norm(s.issue),
       norm(s.action),
@@ -282,6 +344,8 @@ document.addEventListener('DOMContentLoaded', () => {
       (s.pending || '').trim().toLowerCase(),
       (s.others  || '').trim().toLowerCase(),
       (s.date    || '').trim().toLowerCase(),
+      bi.users || '', bi.financial || '', bi.financialDetail || '',
+      bi.deadline || '', bi.client || '', bi.firsttime || '', bi.comments || '',
     ].join('|||');
   }
 
@@ -341,6 +405,17 @@ document.addEventListener('DOMContentLoaded', () => {
       ['Issue',                    issueResized],
       ['Action Taken',             actionResized],
     ];
+    // Business Impact
+    const bi = s.bi || {};
+    const biSummary = [
+      `Users Impacted: ${bi.users || '—'}`,
+      `Financial Risk: ${bi.financial || '—'}${bi.financial === 'Yes' && bi.financialDetail ? ` (${bi.financialDetail})` : ''}`,
+      `Deadline at Risk: ${bi.deadline || '—'}`,
+      `Client Acquisition/Project Loss Risk: ${bi.client || '—'}`,
+      `First Time Implementation: ${bi.firsttime || '—'}`,
+      bi.comments ? `Comments: ${bi.comments}` : '',
+    ].filter(Boolean).join('\n');
+    rows.push(['Business Impact', escapeHtml(biSummary)]);
     if (!planEmpty) rows.push(['Next Action / Action Plan', planResized]);
     rows.push(
       ['Next Action Pending On',   escapeHtml(pendingLabel(s))],
@@ -366,16 +441,6 @@ document.addEventListener('DOMContentLoaded', () => {
       saveCurrentToHistory(result => {
         if (result === 'merged') showToast('toast', '✅ Copied. 🔄 Similar entry found — keeping latest in history.');
         else showToast('toast', '✅ Copied to clipboard!');
-      });
-      // Log to Excel via Power Automate
-      logClickToExcel({
-        tab:       'Case Note / Email Generator',
-        button:    'Copy to Clipboard',
-        timestamp: new Date().toISOString(),
-        date_local: new Date().toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }),
-        issue_snippet: htmlToPlainText(s.issue).slice(0, 80).trim() || '—',
-        pending_on:    pendingLabel(s),
-        next_contact:  s.date
       });
     } catch (err) {
       console.error(err);
@@ -533,116 +598,6 @@ ${line('Regards')}
     showView('viewEmail');
   });
 
-  /* ══ AI EMAIL (Claude-powered) ══ */
-  document.getElementById('btnAIEmail').addEventListener('click', async () => {
-    if (!validate()) return;
-    const s = currentState();
-
-    // Extract plain text only — no images, no internal links
-    const issueText  = htmlToPlainText(s.issue).trim();
-    const actionText = htmlToPlainText(s.action).trim();
-    const planText   = htmlToPlainText(s.plan).trim();
-    const pending    = pendingLabel(s);
-    const date       = s.date;
-
-    // Show loading
-    const loadingEl  = document.getElementById('emailLoading');
-    const previewEl  = document.getElementById('emailPreview');
-    const aiBadge    = document.getElementById('emailAIBadge');
-    const aiBtn      = document.getElementById('btnAIEmail');
-
-    loadingEl.classList.remove('hidden');
-    previewEl.innerHTML = '';
-    previewEl._htmlContent = '';
-    aiBadge.classList.add('hidden');
-    aiBtn.disabled = true;
-    showView('viewEmail');
-
-    const systemPrompt = `You are an expert Microsoft Support engineer writing professional customer-facing case update emails.
-
-RULES — follow strictly:
-1. Write in clear, professional, empathetic English. Fix grammar, improve clarity.
-2. Address the customer as "you/your" — never "Cx", "customer", "client".
-3. Decide from context whether the case is heading toward closure or still active. If closing: include a warm closing statement. If still active: be clear about next steps.
-4. EXCLUDE completely:
-   - Screenshots, images, or attachments
-   - Internal Microsoft links (icm.ad, microsoft.com/teams, sharepoint, *.msft.net, aka.ms internal, etc.)
-   - Conversation transcripts or chat logs between engineers or with the customer
-   - Internal ticket references (IcM, ICM, ADO, FQR numbers unless stated as public)
-   - Any URLs that are not learn.microsoft.com
-5. INCLUDE as a "References" section at the end: ONLY links from learn.microsoft.com found in the content. If none, omit the References section entirely.
-6. Structure:
-   - Opening: "Hi," then a brief warm sentence
-   - Issue summary (1-2 sentences max, from the engineer's perspective rewritten for the customer)
-   - Action Taken section (professional, concise)
-   - If Next Action/Plan exists: Action Plan section, then "Next Action Owner: <owner>"
-   - Next Contact Date if provided and not NA/No/None
-   - Closing line
-   - "Regards"
-   - References section (only learn.microsoft.com links, if any)
-7. Output ONLY the email body as plain text. No subject line. No markdown. No extra commentary.`;
-
-    const userPrompt = `Write a professional customer-facing email update based on the following case notes:
-
-ISSUE:
-${issueText}
-
-ACTION TAKEN:
-${actionText}
-${planText ? `\nACTION PLAN / NEXT STEPS:\n${planText}` : ''}
-NEXT ACTION PENDING ON: ${pending}
-NEXT CONTACT DATE: ${date || 'Not specified'}`;
-
-    try {
-      const response = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: 'claude-sonnet-4-6',
-          max_tokens: 1000,
-          system: systemPrompt,
-          messages: [{ role: 'user', content: userPrompt }]
-        })
-      });
-
-      const data = await response.json();
-      const emailText = data?.content?.[0]?.text?.trim() || '';
-
-      if (!emailText) throw new Error('Empty response from AI');
-
-      // Convert plain text to styled HTML preserving paragraphs
-      // Bold underline lines that look like section headers (all caps or ending with :)
-      const emailHTML = `<div style="font-family:Segoe UI,Arial,sans-serif;color:#1e1e2e;line-height:1.7;max-width:680px;font-size:13px">` +
-        emailText.split('\n').map(line => {
-          const t = line.trim();
-          if (!t) return `<p style="margin:0 0 6px 0">&nbsp;</p>`;
-          // Detect section headers: lines ending with : or all-caps short lines
-          if (/^(Issue|Action Taken|Action Plan|Next Action Owner|Next Contact Date|References|Regards)[\s:]/i.test(t) || /^References:?$/.test(t)) {
-            return `<p style="margin:12px 0 3px 0;font-weight:700;text-decoration:underline;font-size:13px">${escapeHtml(t)}</p>`;
-          }
-          // learn.microsoft.com links → clickable
-          const linkedLine = escapeHtml(t).replace(
-            /https?:\/\/learn\.microsoft\.com\/[^\s<"']*/g,
-            url => `<a href="${url}" style="color:#0f6cbd">${url}</a>`
-          );
-          return `<p style="margin:0 0 6px 0">${linkedLine}</p>`;
-        }).join('') +
-        `</div>`;
-
-      previewEl.innerHTML = emailHTML;
-      previewEl._htmlContent = emailHTML;
-      aiBadge.classList.remove('hidden');
-
-    } catch (err) {
-      console.error('AI Email error:', err);
-      showToast('toastEmail', '❌ AI email failed. Check your connection and try again.', true);
-      showView('viewEmail');
-    } finally {
-      loadingEl.classList.add('hidden');
-      aiBtn.disabled = false;
-    }
-  });
-
   /* ══ COPY EMAIL ══ */
   document.getElementById('btnCopyEmail').addEventListener('click', async () => {
     const preview = document.getElementById('emailPreview');
@@ -715,6 +670,8 @@ NEXT CONTACT DATE: ${date || 'Not specified'}`;
         const snippetIssue  = htmlToPlainText(item.issue  || '').slice(0, 70) || '—';
         const snippetAction = htmlToPlainText(item.action || '').slice(0, 70) || '—';
         const snippetPlan   = htmlToPlainText(item.plan   || '').slice(0, 70);
+        const bi = item.bi || {};
+        const biSnippet = bi.users ? `${bi.users} users · Financial: ${bi.financial || '—'} · Deadline: ${bi.deadline || '—'}` : '';
 
         // Highlight matched query in issue snippet
         function highlight(text) {
@@ -737,6 +694,7 @@ NEXT CONTACT DATE: ${date || 'Not specified'}`;
           </div>
           <div class="history-card-body">
             <div class="history-row"><span class="history-label">Issue</span><span class="history-value">${highlight(snippetIssue)}${item.issue && item.issue.length > 70 ? '…' : ''}</span></div>
+            ${biSnippet ? `<div class="history-row"><span class="history-label">Impact</span><span class="history-value">${escapeHtml(biSnippet)}</span></div>` : ''}
             <div class="history-row"><span class="history-label">Action</span><span class="history-value">${escapeHtml(snippetAction)}${item.action && item.action.length > 70 ? '…' : ''}</span></div>
             ${snippetPlan ? `<div class="history-row"><span class="history-label">Plan</span><span class="history-value">${escapeHtml(snippetPlan)}${item.plan && item.plan.length > 70 ? '…' : ''}</span></div>` : ''}
             <div class="history-row"><span class="history-label">Pending</span><span class="history-value">${escapeHtml(pendingLabel(item) || '—')}</span></div>
@@ -797,19 +755,21 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
   function localDateStr(offsetDays = 0) {
     const d = new Date();
     d.setDate(d.getDate() + offsetDays);
+    // Format as YYYY-MM-DD in LOCAL time (not UTC) for the date input
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
   }
 
-  // Next weekday after today: if tomorrow is Sat→Mon, Sun→Mon, else tomorrow
+  // Next weekday: Fri/Sat/Sun → Mon, otherwise tomorrow
   function nextWeekdayDateStr() {
     const d = new Date();
-    d.setDate(d.getDate() + 1); // start at tomorrow
-    const dow = d.getDay(); // 0=Sun,6=Sat
-    if (dow === 6) d.setDate(d.getDate() + 2); // Sat→Mon
-    if (dow === 0) d.setDate(d.getDate() + 1); // Sun→Mon
+    d.setDate(d.getDate() + 1);
+    const dow = d.getDay(); // 0=Sun, 5=Fri, 6=Sat
+    if (dow === 5) d.setDate(d.getDate() + 3);      // Fri → Mon
+    else if (dow === 6) d.setDate(d.getDate() + 2); // Sat → Mon
+    else if (dow === 0) d.setDate(d.getDate() + 1); // Sun → Mon
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
@@ -831,29 +791,11 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
   const fqrEl      = document.getElementById('itg-fqr');
   const ftsEl      = document.getElementById('itg-fts');
   const sapEl      = document.getElementById('itg-sap');
-  const commentsEl      = document.getElementById('itg-comments');
-  const preview         = document.getElementById('itg-preview');
-  const suggestedEl     = document.getElementById('itg-suggested-status');
-
-  /* ── Suggested DfM Case Status mapping ── */
-  function suggestedStatus() {
-    const s = statusEl.value;
-    if (/^(troubleshooting|pending log analysis)$/i.test(s))
-      return 'Troubleshooting';
-    if (/^(pending closure confirmation|pending recovery|action plan shared|action plan provided)$/i.test(s))
-      return 'Waiting for Customer Confirmation';
-    if (/^pending pg$/i.test(s))
-      return 'Waiting for Product Team';
-    if (/^issue resolved, rca pending$/i.test(s))
-      return 'Mitigated';
-    if (/^(pending csa alignment|csa involved)$/i.test(s))
-      return 'Waiting for Customer Confirmation';
-    // Unresponsive cx, Pending cx to share..., anything else
-    return 'Pending Customer Response';
-  }
+  const commentsEl = document.getElementById('itg-comments');
+  const preview    = document.getElementById('itg-preview');
 
   /* ── Set defaults ── */
-  lcEl.value = localDateStr(0);        // today
+  lcEl.value = localDateStr(0);   // today
   ncEl.value = nextWeekdayDateStr();   // next weekday
 
   /* ── Build the output string ── */
@@ -873,7 +815,6 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
   /* ── Live preview ── */
   function updatePreview() {
     preview.textContent = buildOutput();
-    suggestedEl.textContent = suggestedStatus();
   }
   [lcEl, ncEl, statusEl, icmEl, fqrEl, ftsEl, sapEl].forEach(el =>
     el.addEventListener('change', updatePreview)
@@ -912,23 +853,22 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
   /* ── Current state ── */
   function itgCurrentState() {
     return {
-      lc:               lcEl.value,
-      nc:               ncEl.value,
-      status:           statusEl.value,
-      icm:              icmEl.value,
-      fqr:              fqrEl.value,
-      fts:              ftsEl.value,
-      sap:              sapEl.value,
-      comments:         commentsEl.value.trim(),
-      suggestedDfmStatus: suggestedStatus(),
-      output:           buildOutput(),
+      lc:     lcEl.value,
+      nc:     ncEl.value,
+      status: statusEl.value,
+      icm:      icmEl.value,
+      fqr:      fqrEl.value,
+      fts:      ftsEl.value,
+      sap:      sapEl.value,
+      comments: commentsEl.value.trim(),
+      output: buildOutput(),
       savedAt: new Date().toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' })
     };
   }
 
   /* ── Dedup key: all fields ── */
   function itgKey(s) {
-    return [s.lc, s.nc, s.status, s.icm, s.fqr, s.fts, s.sap, (s.comments||'').toLowerCase(), (s.suggestedDfmStatus||'')].join('|||');
+    return [s.lc, s.nc, s.status, s.icm, s.fqr, s.fts, s.sap, (s.comments||'').toLowerCase()].join('|||');
   }
 
   /* ── Save with dedup ── */
@@ -953,13 +893,13 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 
   /* ── Restore state ── */
   function itgRestoreState(s) {
-    lcEl.value       = s.lc     || localDateStr(0);
-    ncEl.value       = s.nc     || nextWeekdayDateStr();
-    statusEl.value   = s.status || statusEl.options[0].value;
-    icmEl.value      = s.icm    || 'No';
-    fqrEl.value      = s.fqr    || 'Yes';
-    ftsEl.value      = s.fts    || 'No';
-    sapEl.value      = s.sap    || 'Yes';
+    lcEl.value     = s.lc     || localDateStr(0);
+    ncEl.value     = s.nc     || nextWeekdayDateStr();
+    statusEl.value = s.status || statusEl.options[0].value;
+    icmEl.value    = s.icm    || 'No';
+    fqrEl.value    = s.fqr    || 'Yes';
+    ftsEl.value    = s.fts    || 'No';
+    sapEl.value      = s.sap      || 'Yes';
     commentsEl.value = s.comments || '';
     updatePreview();
   }
@@ -991,17 +931,6 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
       itgSaveToHistory(result => {
         if (result === 'merged') showToastITG('✅ Copied. 🔄 Duplicate found — updated in history.');
         else showToastITG('✅ Copied to clipboard!');
-      });
-      // Log to Excel via Power Automate
-      const itgS = itgCurrentState();
-      logClickToExcel({
-        tab:       'Internal Title Generator',
-        button:    'Copy to Clipboard',
-        timestamp: new Date().toISOString(),
-        date_local: new Date().toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }),
-        status:    itgS.status,
-        suggested_dfm_status: itgS.suggestedDfmStatus,
-        output_snippet: itgS.output.slice(0, 120)
       });
     } catch {
       showToastITG('❌ Copy failed. Try again.', true);
@@ -1060,7 +989,6 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
             <div class="history-row"><span class="history-label">LC</span><span class="history-value">${fmtDate(item.lc)}</span></div>
             <div class="history-row"><span class="history-label">NC</span><span class="history-value">${fmtDate(item.nc)}</span></div>
             <div class="history-row"><span class="history-label">Status</span><span class="history-value">${item.status || '—'}</span></div>
-            ${item.suggestedDfmStatus ? `<div class="history-row"><span class="history-label">DfM Status</span><span class="history-value" style="color:#1a5e1a;font-weight:600">${item.suggestedDfmStatus}</span></div>` : ''}
             <div class="history-row"><span class="history-label">Output</span><span class="history-value" style="white-space:normal;font-size:11px;font-family:monospace">${item.output || '—'}</span></div>
             ${item.comments ? `<div class="history-row"><span class="history-label">Comments</span><span class="history-value">${item.comments}</span></div>` : ''}
           </div>`;
