@@ -2,9 +2,20 @@
    Case Assistant - DfM  |  Web App  |  app.js
    ═══════════════════════════════════════════════════════ */
 
-const MAX_HISTORY = 10;
+const MAX_HISTORY = 20;
 const IMG_MAX_W = 700;   // max width; height is always proportional
 const STORAGE_KEY = 'dfm_history';
+
+/* ── Incognito detection ── */
+async function isIncognito() {
+  if ('storage' in navigator && 'estimate' in navigator.storage) {
+    try {
+      const { quota } = await navigator.storage.estimate();
+      return quota < 120 * 1024 * 1024; // under 120MB = likely Incognito
+    } catch { return false; }
+  }
+  return false;
+}
 
 /* ── Image resize ────────────────────────────────────── */
 function resizeImageDataUrl(dataUrl) {
@@ -166,6 +177,19 @@ document.addEventListener('DOMContentLoaded', () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  /* ── Incognito banner ── */
+  (async () => {
+    if (await isIncognito()) {
+      const banner = document.getElementById('incognitoBanner');
+      const link   = document.getElementById('incognitoRegularLink');
+      link.href = window.location.href;
+      banner.classList.remove('hidden');
+      document.getElementById('incognitoDismiss').addEventListener('click', () => {
+        banner.classList.add('hidden');
+      });
+    }
+  })();
+
   /* ── History badge ── */
   function updateBadge(list) {
     const badge = document.getElementById('histBadge');
@@ -251,20 +275,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const dateEmpty = !dateEl.innerText.trim();
     setError('err-nextdate', 'wrap-nextdate', dateEmpty); if (dateEmpty) ok = false;
 
-    // Business Impact
-    const biFields = [
-      ['bi-users',     biUsers,     'err-bi-users'],
-      ['bi-financial', biFinancial, 'err-bi-financial'],
-      ['bi-deadline',  biDeadline,  'err-bi-deadline'],
-      ['bi-client',    biClient,    'err-bi-client'],
-      ['bi-firsttime', biFirsttime, 'err-bi-firsttime'],
-    ];
-    for (const [, el, errId] of biFields) {
-      if (!el.value) { setError(errId, null, true); el.classList.add('error'); ok = false; }
-      else           { setError(errId, null, false); el.classList.remove('error'); }
-    }
+    // Financial Risk specify — only validate if Yes selected
     if (biFinancial.value === 'Yes' && !biFinDetail.value.trim()) {
       setError('err-bi-financial-detail', null, true); biFinDetail.classList.add('error'); ok = false;
+    } else {
+      setError('err-bi-financial-detail', null, false); biFinDetail.classList.remove('error');
     }
 
     return ok;
@@ -272,6 +287,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ── Collect current state ── */
   function currentState() {
+    const bi = {
+      users:           biUsers.value,
+      financial:       biFinancial.value,
+      financialDetail: biFinDetail.value.trim(),
+      deadline:        biDeadline.value,
+      client:          biClient.value,
+      firsttime:       biFirsttime.value,
+      comments:        biComments.value.trim(),
+    };
+    const biIsDefault = (
+      bi.users     === '≤10' &&
+      bi.financial === 'No'  &&
+      bi.deadline  === 'No'  &&
+      bi.client    === 'No'  &&
+      bi.firsttime === 'No'  &&
+      !bi.financialDetail    &&
+      !bi.comments
+    );
     return {
       issue:    getEditorHTML(issueEl),
       action:   getEditorHTML(actionEl),
@@ -279,15 +312,7 @@ document.addEventListener('DOMContentLoaded', () => {
       pending:  selectEl.value,
       others:   othersEl.value.trim(),
       date:     dateEl.innerText.trim(),
-      bi: {
-        users:         biUsers.value,
-        financial:     biFinancial.value,
-        financialDetail: biFinDetail.value.trim(),
-        deadline:      biDeadline.value,
-        client:        biClient.value,
-        firsttime:     biFirsttime.value,
-        comments:      biComments.value.trim(),
-      },
+      bi:       biIsDefault ? null : bi,
       savedAt:  new Date().toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' })
     };
   }
@@ -304,8 +329,8 @@ document.addEventListener('DOMContentLoaded', () => {
     othersW.classList.add('hidden'); othersEl.value = ''; othersEl.classList.remove('error');
     ['err-issue','err-action','err-pending','err-others','err-nextdate'].forEach(id => document.getElementById(id).classList.add('hidden'));
     ['wrap-issue','wrap-action','wrap-nextdate'].forEach(id => document.getElementById(id).classList.remove('error'));
-    // Business Impact
-    biUsers.value = ''; biFinancial.value = ''; biDeadline.value = ''; biClient.value = ''; biFirsttime.value = '';
+    // Business Impact — reset to defaults
+    biUsers.value = '≤10'; biFinancial.value = 'No'; biDeadline.value = 'No'; biClient.value = 'No'; biFirsttime.value = 'No';
     biFinDetail.value = ''; biComments.value = '';
     biFinWrap.classList.add('hidden');
     [biUsers, biFinancial, biDeadline, biClient, biFirsttime, biFinDetail].forEach(el => el.classList.remove('error'));
@@ -323,14 +348,14 @@ document.addEventListener('DOMContentLoaded', () => {
     othersW.classList.toggle('hidden', s.pending !== 'Others');
     // Business Impact
     const bi = s.bi || {};
-    biUsers.value     = bi.users     || '';
-    biFinancial.value = bi.financial || '';
+    biUsers.value     = bi.users     || '≤10';
+    biFinancial.value = bi.financial || 'No';
     biFinDetail.value = bi.financialDetail || '';
-    biDeadline.value  = bi.deadline  || '';
-    biClient.value    = bi.client    || '';
-    biFirsttime.value = bi.firsttime || '';
+    biDeadline.value  = bi.deadline  || 'No';
+    biClient.value    = bi.client    || 'No';
+    biFirsttime.value = bi.firsttime || 'No';
     biComments.value  = bi.comments  || '';
-    biFinWrap.classList.toggle('hidden', bi.financial !== 'Yes');
+    biFinWrap.classList.toggle('hidden', (bi.financial || 'No') !== 'Yes');
   }
 
   /* ══ SAVE (explicit + dedupe across ALL fields — only merges on exact match) ══ */
@@ -405,17 +430,19 @@ document.addEventListener('DOMContentLoaded', () => {
       ['Issue',                    issueResized],
       ['Action Taken',             actionResized],
     ];
-    // Business Impact
-    const bi = s.bi || {};
-    const biSummary = [
-      `Users Impacted: ${bi.users || '—'}`,
-      `Financial Risk: ${bi.financial || '—'}${bi.financial === 'Yes' && bi.financialDetail ? ` (${bi.financialDetail})` : ''}`,
-      `Deadline at Risk: ${bi.deadline || '—'}`,
-      `Client Acquisition/Project Loss Risk: ${bi.client || '—'}`,
-      `First Time Implementation: ${bi.firsttime || '—'}`,
-      bi.comments ? `Comments: ${bi.comments}` : '',
-    ].filter(Boolean).join('\n');
-    rows.push(['Business Impact', escapeHtml(biSummary)]);
+    // Business Impact — only include if user changed from defaults
+    const bi = s.bi;
+    if (bi) {
+      const biSummary = [
+        `Users Impacted: ${bi.users}`,
+        `Financial Risk: ${bi.financial}${bi.financial === 'Yes' && bi.financialDetail ? ` (${bi.financialDetail})` : ''}`,
+        `Deadline at Risk: ${bi.deadline}`,
+        `Client Acquisition/Project Loss Risk: ${bi.client}`,
+        `First Time Implementation: ${bi.firsttime}`,
+        bi.comments ? `Comments: ${bi.comments}` : '',
+      ].filter(Boolean).join('\n');
+      rows.push(['Business Impact', escapeHtml(biSummary)]);
+    }
     if (!planEmpty) rows.push(['Next Action / Action Plan', planResized]);
     rows.push(
       ['Next Action Pending On',   escapeHtml(pendingLabel(s))],
@@ -558,20 +585,32 @@ ${gap}
 ${label('Next Contact Date')}
 ${line(escapeHtml(s.date))}` : '';
 
+    // Build Business Impact block for email (only if user changed from defaults)
+    const bi = s.bi;
+    const biEmailBlock = bi ? (() => {
+      const rows = [
+        `Users Impacted: ${bi.users}`,
+        `Financial Risk: ${bi.financial}${bi.financial === 'Yes' && bi.financialDetail ? ` (${bi.financialDetail})` : ''}`,
+        `Deadline at Risk: ${bi.deadline}`,
+        `Client Acquisition / Project Loss Risk: ${bi.client}`,
+        `First Time Implementation: ${bi.firsttime}`,
+        bi.comments ? `Additional Comments: ${bi.comments}` : '',
+      ].filter(Boolean).map(r => `<p style="margin:0 0 4px 0;font-size:13px">${escapeHtml(r)}</p>`).join('');
+      return `\n${gap}\n${label('Impact')}\n<div style="padding:6px 10px;background:#f5f6fa;border-left:3px solid #0f6cbd;font-size:13px;line-height:1.6">${rows}</div>`;
+    })() : '';
+
     let bodyHTML;
     if (planEmpty) {
-      // No Action Plan provided → Issue, Action Taken, (Next Contact Date if meaningful)
       bodyHTML = `
 ${label('Issue')}
-${humanise(issueParts)}
+${humanise(issueParts)}${biEmailBlock}
 ${gap}
 ${label('Action Taken')}
 ${humanise(actionParts)}${dateBlock}`;
     } else {
-      // Action Plan provided → Issue, Action Taken, Action Plan, Next Action Owner, (Next Contact Date if meaningful)
       bodyHTML = `
 ${label('Issue')}
-${humanise(issueParts)}
+${humanise(issueParts)}${biEmailBlock}
 ${gap}
 ${label('Action Taken')}
 ${humanise(actionParts)}
@@ -630,6 +669,53 @@ ${line('Regards')}
 
   /* ── Search input — live filter ── */
   document.getElementById('historySearch').addEventListener('input', renderHistory);
+
+  /* ── Clear all history ── */
+  /* ── Export history ── */
+  document.getElementById('btnExportHistory').addEventListener('click', () => {
+    loadHistory(list => {
+      if (list.length === 0) { showToast('toast', 'No history to export.', true); return; }
+      const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' });
+      const url  = URL.createObjectURL(blob);
+      const a    = document.createElement('a');
+      a.href     = url;
+      a.download = `case-history-${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('toast', '✅ History exported!');
+    });
+  });
+
+  /* ── Import history ── */
+  document.getElementById('importFileInput').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const imported = JSON.parse(ev.target.result);
+        if (!Array.isArray(imported)) throw new Error('Invalid format');
+        loadHistory(existing => {
+          const merged = [...imported, ...existing];
+          const seen   = new Set();
+          const deduped = merged.filter(item => {
+            const k = entryKey(item);
+            if (seen.has(k)) return false;
+            seen.add(k); return true;
+          }).slice(0, MAX_HISTORY);
+          saveHistory(deduped, () => {
+            updateBadge(deduped);
+            renderHistory();
+            showToast('toast', `✅ Imported ${imported.length} entries — merged with existing history.`);
+          });
+        });
+      } catch {
+        showToast('toast', '❌ Invalid file. Please use a previously exported JSON file.', true);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  });
 
   /* ── Clear all history ── */
   document.getElementById('btnClearHistory').addEventListener('click', () => {
@@ -791,8 +877,26 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
   const fqrEl      = document.getElementById('itg-fqr');
   const ftsEl      = document.getElementById('itg-fts');
   const sapEl      = document.getElementById('itg-sap');
-  const commentsEl = document.getElementById('itg-comments');
-  const preview    = document.getElementById('itg-preview');
+  const commentsEl  = document.getElementById('itg-comments');
+  const preview     = document.getElementById('itg-preview');
+  const suggestedEl = document.getElementById('itg-suggested-status');
+
+  /* ── Suggested DfM Case Status mapping ── */
+  function suggestedStatus() {
+    const s = statusEl.value;
+    if (/^(troubleshooting|pending log analysis)$/i.test(s))
+      return 'Troubleshooting';
+    if (/^(pending closure confirmation|pending recovery|action plan shared|action plan provided)$/i.test(s))
+      return 'Waiting for Customer Confirmation';
+    if (/^(pending pg|pending bug fix)$/i.test(s))
+      return 'Waiting for Product Team';
+    if (/^issue resolved, rca pending$/i.test(s))
+      return 'Mitigated';
+    if (/^(pending csa alignment|csa involved)$/i.test(s))
+      return 'Waiting for Customer Confirmation';
+    // Unresponsive cx, Pending cx to share..., anything else
+    return 'Pending Customer Response';
+  }
 
   /* ── Set defaults ── */
   lcEl.value = localDateStr(0);   // today
@@ -815,6 +919,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
   /* ── Live preview ── */
   function updatePreview() {
     preview.textContent = buildOutput();
+    suggestedEl.textContent = suggestedStatus();
   }
   [lcEl, ncEl, statusEl, icmEl, fqrEl, ftsEl, sapEl].forEach(el =>
     el.addEventListener('change', updatePreview)
@@ -853,22 +958,23 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
   /* ── Current state ── */
   function itgCurrentState() {
     return {
-      lc:     lcEl.value,
-      nc:     ncEl.value,
-      status: statusEl.value,
-      icm:      icmEl.value,
-      fqr:      fqrEl.value,
-      fts:      ftsEl.value,
-      sap:      sapEl.value,
-      comments: commentsEl.value.trim(),
-      output: buildOutput(),
+      lc:                 lcEl.value,
+      nc:                 ncEl.value,
+      status:             statusEl.value,
+      icm:                icmEl.value,
+      fqr:                fqrEl.value,
+      fts:                ftsEl.value,
+      sap:                sapEl.value,
+      comments:           commentsEl.value.trim(),
+      suggestedDfmStatus: suggestedStatus(),
+      output:             buildOutput(),
       savedAt: new Date().toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' })
     };
   }
 
   /* ── Dedup key: all fields ── */
   function itgKey(s) {
-    return [s.lc, s.nc, s.status, s.icm, s.fqr, s.fts, s.sap, (s.comments||'').toLowerCase()].join('|||');
+    return [s.lc, s.nc, s.status, s.icm, s.fqr, s.fts, s.sap, (s.comments||'').toLowerCase(), (s.suggestedDfmStatus||'')].join('|||');
   }
 
   /* ── Save with dedup ── */
@@ -989,6 +1095,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
             <div class="history-row"><span class="history-label">LC</span><span class="history-value">${fmtDate(item.lc)}</span></div>
             <div class="history-row"><span class="history-label">NC</span><span class="history-value">${fmtDate(item.nc)}</span></div>
             <div class="history-row"><span class="history-label">Status</span><span class="history-value">${item.status || '—'}</span></div>
+            ${item.suggestedDfmStatus ? `<div class="history-row"><span class="history-label">DfM Status</span><span class="history-value" style="color:#1a5e1a;font-weight:600">${item.suggestedDfmStatus}</span></div>` : ''}
             <div class="history-row"><span class="history-label">Output</span><span class="history-value" style="white-space:normal;font-size:11px;font-family:monospace">${item.output || '—'}</span></div>
             ${item.comments ? `<div class="history-row"><span class="history-label">Comments</span><span class="history-value">${item.comments}</span></div>` : ''}
           </div>`;

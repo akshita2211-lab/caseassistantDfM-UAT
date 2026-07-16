@@ -539,3 +539,41 @@ label {
 @media (max-width: 520px) {
   .impact-grid { grid-template-columns: 1fr; }
 }
+
+/* ── Suggested DfM status ── */
+.itg-suggested {
+  background: #eef6ee;
+  border-color: #a8d5a8;
+  color: #1a5e1a;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+/* ── Incognito banner ── */
+.incognito-banner {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: #fff8e1;
+  border-bottom: 2px solid #f5c996;
+  color: #7a4f00;
+  font-size: 13px;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.incognito-banner.hidden { display: none; }
+.incognito-banner a { color: #0f6cbd; font-weight: 600; }
+.incognito-dismiss {
+  margin-left: auto;
+  background: none;
+  border: none;
+  font-size: 15px;
+  cursor: pointer;
+  color: #7a4f00;
+  padding: 0 4px;
+  line-height: 1;
+}
