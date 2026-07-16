@@ -8,12 +8,45 @@ const STORAGE_KEY = 'dfm_history';
 
 /* ── Incognito detection ── */
 async function isIncognito() {
+  // Method 1: Try writing to localStorage — in some Incognito modes this throws
+  try {
+    const testKey = '__incognito_test__';
+    localStorage.setItem(testKey, '1');
+    localStorage.removeItem(testKey);
+  } catch {
+    return true;
+  }
+
+  // Method 2: FileSystem API — unavailable in Incognito on most Chromium browsers
+  if (typeof window.webkitRequestFileSystem !== 'undefined') {
+    return await new Promise(resolve => {
+      window.webkitRequestFileSystem(
+        window.TEMPORARY, 1,
+        () => resolve(false),   // success = not Incognito
+        () => resolve(true)     // error   = Incognito
+      );
+    });
+  }
+
+  // Method 3: Storage quota — Edge/Chrome reduce it in Incognito
   if ('storage' in navigator && 'estimate' in navigator.storage) {
     try {
       const { quota } = await navigator.storage.estimate();
-      return quota < 120 * 1024 * 1024; // under 120MB = likely Incognito
-    } catch { return false; }
+      if (quota < 120 * 1024 * 1024) return true;
+    } catch { /* ignore */ }
   }
+
+  // Method 4: IndexedDB open test — blocked in some Incognito modes
+  try {
+    await new Promise((resolve, reject) => {
+      const req = indexedDB.open('__incognito_test__');
+      req.onerror   = () => reject();
+      req.onsuccess = (e) => { e.target.result.close(); indexedDB.deleteDatabase('__incognito_test__'); resolve(); };
+    });
+  } catch {
+    return true;
+  }
+
   return false;
 }
 
