@@ -192,6 +192,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const othersW   = document.getElementById('othersWrap');
   const othersEl  = document.getElementById('othersText');
   const dateEl    = document.getElementById('nextdate');
+  const contactMethodEl = document.getElementById('contactMethod');
 
   // Business Impact refs
   const biUsers     = document.getElementById('bi-users');
@@ -279,6 +280,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setError('err-pending', null, false);
   });
   othersEl.addEventListener('input', () => { othersEl.classList.remove('error'); setError('err-others', null, false); });
+  contactMethodEl.addEventListener('change', () => { contactMethodEl.classList.remove('error'); setError('err-contactMethod', null, false); });
 
   /* ── Financial Risk → show specify ── */
   biFinancial.addEventListener('change', () => {
@@ -305,6 +307,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (selectEl.value === 'Others' && !othersEl.value.trim()) {
       setError('err-others', null, true); othersEl.classList.add('error'); ok = false;
     }
+    const contactEmpty = !contactMethodEl.value;
+    setError('err-contactMethod', null, contactEmpty); contactMethodEl.classList.toggle('error', contactEmpty); if (contactEmpty) ok = false;
+
     const dateEmpty = !dateEl.innerText.trim();
     setError('err-nextdate', 'wrap-nextdate', dateEmpty); if (dateEmpty) ok = false;
 
@@ -344,7 +349,8 @@ document.addEventListener('DOMContentLoaded', () => {
       plan:     getEditorHTML(planEl),
       pending:  selectEl.value,
       others:   othersEl.value.trim(),
-      date:     dateEl.innerText.trim(),
+      date:          dateEl.innerText.trim(),
+      contactMethod: contactMethodEl.value,
       bi:       biIsDefault ? null : bi,
       savedAt:  new Date().toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' })
     };
@@ -360,8 +366,9 @@ document.addEventListener('DOMContentLoaded', () => {
     issueEl.innerHTML = ''; actionEl.innerHTML = ''; planEl.innerHTML = ''; dateEl.innerHTML = '';
     selectEl.value = ''; selectEl.classList.remove('error');
     othersW.classList.add('hidden'); othersEl.value = ''; othersEl.classList.remove('error');
-    ['err-issue','err-action','err-pending','err-others','err-nextdate'].forEach(id => document.getElementById(id).classList.add('hidden'));
+    ['err-issue','err-action','err-pending','err-others','err-nextdate','err-contactMethod'].forEach(id => document.getElementById(id).classList.add('hidden'));
     ['wrap-issue','wrap-action','wrap-nextdate'].forEach(id => document.getElementById(id).classList.remove('error'));
+    contactMethodEl.value = ''; contactMethodEl.classList.remove('error');
     // Business Impact — reset to defaults
     biUsers.value = '≤10'; biFinancial.value = 'No'; biDeadline.value = 'No'; biClient.value = 'No'; biFirsttime.value = 'No';
     biFinDetail.value = ''; biComments.value = '';
@@ -379,6 +386,7 @@ document.addEventListener('DOMContentLoaded', () => {
     othersEl.value     = s.others  || '';
     dateEl.innerHTML   = s.date    || '';
     othersW.classList.toggle('hidden', s.pending !== 'Others');
+    contactMethodEl.value = s.contactMethod || '';
     // Business Impact
     const bi = s.bi || {};
     biUsers.value     = bi.users     || '≤10';
@@ -402,6 +410,7 @@ document.addEventListener('DOMContentLoaded', () => {
       (s.pending || '').trim().toLowerCase(),
       (s.others  || '').trim().toLowerCase(),
       (s.date    || '').trim().toLowerCase(),
+      (s.contactMethod || '').toLowerCase(),
       bi.users || '', bi.financial || '', bi.financialDetail || '',
       bi.deadline || '', bi.client || '', bi.firsttime || '', bi.comments || '',
     ].join('|||');
@@ -461,6 +470,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const rows = [
       ['Issue',                    issueResized],
+      ['Contact Method',           escapeHtml(s.contactMethod || '—')],
       ['Action Taken',             actionResized],
     ];
     // Business Impact — only include if user changed from defaults
@@ -813,6 +823,7 @@ ${line('Regards')}
           </div>
           <div class="history-card-body">
             <div class="history-row"><span class="history-label">Issue</span><span class="history-value">${highlight(snippetIssue)}${item.issue && item.issue.length > 70 ? '…' : ''}</span></div>
+            <div class="history-row"><span class="history-label">Contact</span><span class="history-value">${escapeHtml(item.contactMethod || '—')}</span></div>
             ${biSnippet ? `<div class="history-row"><span class="history-label">Impact</span><span class="history-value">${escapeHtml(biSnippet)}</span></div>` : ''}
             <div class="history-row"><span class="history-label">Action</span><span class="history-value">${escapeHtml(snippetAction)}${item.action && item.action.length > 70 ? '…' : ''}</span></div>
             ${snippetPlan ? `<div class="history-row"><span class="history-label">Plan</span><span class="history-value">${escapeHtml(snippetPlan)}${item.plan && item.plan.length > 70 ? '…' : ''}</span></div>` : ''}
