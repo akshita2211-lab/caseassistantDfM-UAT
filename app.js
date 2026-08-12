@@ -391,7 +391,6 @@ document.addEventListener('DOMContentLoaded', () => {
       firsttime: biFirsttime.value,
       comments: biComments.value.trim(),
     };
-    const biIsDefault = (bi.users === '≤10' && bi.financial === 'No' && bi.deadline === 'No' && bi.client === 'No' && bi.firsttime === 'No' && !bi.financialDetail && !bi.comments);
     return {
       contactDate: contactDateEl.value,
       scopeAgreed: scopeEl.value.trim() || 'NA',
@@ -400,7 +399,7 @@ document.addEventListener('DOMContentLoaded', () => {
       contactMethod: contactMethodEl.value,
       contactMethodOther: contactMethodOtherEl.value.trim(),
       issue: getEditorHTML(issueEl),
-      bi: biIsDefault ? null : bi,
+      bi: bi,
       environmentDetails: envEl.value.trim() || 'NA',
       action: getEditorHTML(actionEl),
       pending: selectEl.value,
@@ -539,16 +538,19 @@ document.addEventListener('DOMContentLoaded', () => {
       ].filter(Boolean).join('\n');
       rows.push(['Business Impact', escapeHtml(biSummary)]);
     }
+    const currentStatusHtml = [
+      `<div><strong>Pending On:</strong> ${escapeHtml(pendingLabel(s))}</div>`,
+      `<div><strong>Pending Action:</strong><br>${planResized || '—'}</div>`,
+      `<div><strong>Next Contact Date:</strong> ${escapeHtml(displayDate(s.nextContactDate))}</div>`
+    ].join('');
     rows.push(
       ['Environment Details', escapeHtml(s.environmentDetails)],
       ['Troubleshooting Performed', actionResized],
-      ['Current Status - Pending On', escapeHtml(pendingLabel(s))],
-      ['Current Status - Pending Action', planResized],
-      ['Current Status - Next Contact Date', escapeHtml(displayDate(s.nextContactDate))]
+      ['Current Status', currentStatusHtml]
     );
     const htmlTable = buildHTMLTable(rows);
     const plain = rows.map(([l, c]) => {
-      const v = (l === 'Issue' || l === 'Troubleshooting Performed' || l === 'Current Status - Pending Action') ? htmlToPlainText(c)
+      const v = (l === 'Issue' || l === 'Troubleshooting Performed' || l === 'Current Status') ? htmlToPlainText(c)
                 : c.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
       return `${l}\t${v || '—'}`;
     }).join('\n');
@@ -684,8 +686,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const issueSnippet = htmlToPlainText(item.issue || '').slice(0, 70) || '—';
         const actionSnippet = htmlToPlainText(item.action || '').slice(0, 70) || '—';
         const planSnippet = htmlToPlainText(item.plan || '').slice(0, 70) || '—';
-        const bi = item.bi || {};
-        const biSnippet = bi.users ? `${bi.users} users · Financial: ${bi.financial || '—'} · Deadline: ${bi.deadline || '—'}` : 'Default';
+        const bi = item.bi || { users: '≤10', financial: 'No', deadline: 'No', client: 'No', firsttime: 'No', financialDetail: '', comments: '' };
+        const biSnippet = `${bi.users || '≤10'} users · Financial: ${bi.financial || 'No'}${bi.financial === 'Yes' && bi.financialDetail ? ` (${bi.financialDetail})` : ''} · Deadline: ${bi.deadline || 'No'} · Client Risk: ${bi.client || 'No'} · First Time: ${bi.firsttime || 'No'}${bi.comments ? ` · Comments: ${bi.comments}` : ''}`;
         card.innerHTML = `
           <div class="history-card-header">
             <span class="history-card-time">${item.savedAt || ''}</span>
@@ -698,7 +700,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="history-row"><span class="history-label">Impact</span><span class="history-value">${escapeHtml(biSnippet)}</span></div>
             <div class="history-row"><span class="history-label">Env</span><span class="history-value">${escapeHtml(item.environmentDetails || 'NA')}</span></div>
             <div class="history-row"><span class="history-label">Troubleshooting</span><span class="history-value">${escapeHtml(actionSnippet)}${item.action && item.action.length > 70 ? '…' : ''}</span></div>
-            <div class="history-row"><span class="history-label">Pending</span><span class="history-value">${escapeHtml(pendingLabel(item) || '—')} · ${escapeHtml(planSnippet)} · NC: ${escapeHtml(displayDate(item.nextContactDate || item.date || ''))}</span></div>
+            <div class="history-row"><span class="history-label">Current Status</span><span class="history-value">Pending On: ${escapeHtml(pendingLabel(item) || '—')} · Pending Action: ${escapeHtml(planSnippet)} · Next Contact Date: ${escapeHtml(displayDate(item.nextContactDate || item.date || ''))}</span></div>
           </div>`;
         const restore = () => { restoreState(item); showView('viewMain'); };
         card.querySelector('.history-card-body').addEventListener('click', restore);
