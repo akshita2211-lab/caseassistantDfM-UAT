@@ -42,7 +42,66 @@
           </div>
 
           <div class="fields">
+            <!-- CONTACT DATE -->
+            <div class="field-group">
+              <label>Contact Date <span class="req">*</span></label>
+              <input type="date" id="contactDate" class="date-input" />
+              <div class="field-error hidden" id="err-contactDate">This field is required.</div>
+            </div>
 
+            <!-- SCOPE AGREED -->
+            <div class="field-group">
+              <label>Scope Agreed with Customer <span class="req">*</span></label>
+              <input type="text" id="scopeAgreed" class="others-input" value="NA" />
+              <div class="field-error hidden" id="err-scopeAgreed">This field is required.</div>
+            </div>
+
+            <!-- CONTACT TYPE -->
+            <div class="field-row">
+              <div class="field-group">
+                <label>Contact Type <span class="req">*</span></label>
+                <div class="select-wrap">
+                  <select id="contactType" class="dropdown">
+                    <option value="Initial">Initial</option>
+                    <option value="Subsequent" selected>Subsequent</option>
+                  </select>
+                  <svg class="select-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </div>
+                <div class="field-error hidden" id="err-contactType">Please select a contact type.</div>
+              </div>
+              <div class="field-group" id="subsequentScopeWrap">
+                <label>If Subsequent, Scope Same or Changed <span class="req">*</span></label>
+                <div class="select-wrap">
+                  <select id="subsequentScope" class="dropdown">
+                    <option value="Same" selected>Same</option>
+                    <option value="Changed">Changed</option>
+                  </select>
+                  <svg class="select-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </div>
+                <div class="field-error hidden" id="err-subsequentScope">Please select whether scope is same or changed.</div>
+              </div>
+            </div>
+
+            <!-- CONTACT METHOD -->
+            <div class="field-group">
+              <label>Contact Method <span class="req">*</span></label>
+              <div class="select-wrap">
+                <select id="contactMethod" class="dropdown">
+                  <option value="Email" selected>Email</option>
+                  <option value="Phone">Phone</option>
+                  <option value="Teams">Teams</option>
+                  <option value="Something Else">Something Else</option>
+                </select>
+                <svg class="select-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </div>
+              <div class="field-error hidden" id="err-contactMethod">Please select a contact method.</div>
+              <div id="contactMethodOtherWrap" class="others-wrap hidden">
+                <input type="text" id="contactMethodOtherText" class="others-input" placeholder="Please specify contact method…" />
+                <div class="field-error hidden" id="err-contactMethodOther">Please specify the contact method.</div>
+              </div>
+            </div>
+
+            <!-- ISSUE -->
             <div class="field-group">
               <label>Issue <span class="req">*</span></label>
               <div class="editor-wrap" id="wrap-issue">
@@ -58,26 +117,10 @@
               <div class="field-error hidden" id="err-issue">This field is required.</div>
             </div>
 
-            <!-- CONTACT METHOD -->
-            <div class="field-group">
-              <label>Contact Method <span class="req">*</span></label>
-              <div class="select-wrap">
-                <select id="contactMethod" class="dropdown">
-                  <option value="">— Select —</option>
-                  <option value="Email">Email</option>
-                  <option value="Phone">Phone</option>
-                  <option value="Teams">Teams</option>
-                </select>
-                <svg class="select-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-              </div>
-              <div class="field-error hidden" id="err-contactMethod">Please select a contact method.</div>
-            </div>
-
             <!-- BUSINESS IMPACT -->
             <div class="field-group">
               <label class="section-label">📊 Business Impact</label>
               <div class="impact-grid">
-
                 <div class="field-group">
                   <label>Users Impacted <span class="req">*</span></label>
                   <div class="select-wrap">
@@ -93,7 +136,6 @@
                   </div>
                   <div class="field-error hidden" id="err-bi-users">This field is required.</div>
                 </div>
-
                 <div class="field-group">
                   <label>Financial Risk <span class="req">*</span></label>
                   <div class="select-wrap">
@@ -109,7 +151,6 @@
                     <div class="field-error hidden" id="err-bi-financial-detail">Please specify.</div>
                   </div>
                 </div>
-
                 <div class="field-group">
                   <label>Deadline at Risk <span class="req">*</span></label>
                   <div class="select-wrap">
@@ -121,7 +162,6 @@
                   </div>
                   <div class="field-error hidden" id="err-bi-deadline">This field is required.</div>
                 </div>
-
                 <div class="field-group">
                   <label>Client Acquisition / Project Loss Risk <span class="req">*</span></label>
                   <div class="select-wrap">
@@ -133,7 +173,6 @@
                   </div>
                   <div class="field-error hidden" id="err-bi-client">This field is required.</div>
                 </div>
-
                 <div class="field-group">
                   <label>First Time Implementation <span class="req">*</span></label>
                   <div class="select-wrap">
@@ -145,20 +184,25 @@
                   </div>
                   <div class="field-error hidden" id="err-bi-firsttime">This field is required.</div>
                 </div>
-
                 <div class="field-group" style="grid-column:1/-1">
                   <label>Additional Comments <span class="opt">(optional)</span></label>
                   <textarea id="bi-comments" class="itg-textarea" placeholder="Any additional context…" rows="2"></textarea>
                 </div>
+              </div>
+            </div>
 
-              </div><!-- /impact-grid -->
-
-            </div><!-- /business impact -->
-
+            <!-- ENVIRONMENT DETAILS -->
             <div class="field-group">
-              <label>Action Taken <span class="req">*</span></label>
+              <label>Environment Details <span class="req">*</span></label>
+              <textarea id="environmentDetails" class="itg-textarea" rows="2">NA</textarea>
+              <div class="field-error hidden" id="err-environmentDetails">This field is required.</div>
+            </div>
+
+            <!-- TROUBLESHOOTING PERFORMED -->
+            <div class="field-group">
+              <label>Troubleshooting Performed <span class="req">*</span></label>
               <div class="editor-wrap" id="wrap-action">
-                <div class="rich-editor" id="action" contenteditable="true" data-placeholder="What actions were taken… (paste or attach images)"></div>
+                <div class="rich-editor" id="action" contenteditable="true" data-placeholder="What troubleshooting was performed… (paste or attach images)"></div>
                 <div class="attach-bar">
                   <button class="attach-btn" data-target="action">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
@@ -170,54 +214,53 @@
               <div class="field-error hidden" id="err-action">This field is required.</div>
             </div>
 
+            <!-- CURRENT STATUS -->
             <div class="field-group">
-              <label>Next Action / Action Plan <span class="opt">(optional)</span></label>
-              <div class="editor-wrap" id="wrap-actionplan">
-                <div class="rich-editor" id="actionplan" contenteditable="true" data-placeholder="Describe the next action or plan… (paste or attach images)"></div>
-                <div class="attach-bar">
-                  <button class="attach-btn" data-target="actionplan">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                    Attach Image
-                  </button>
-                  <input type="file" class="file-input" id="file-actionplan" accept="image/*" multiple hidden />
+              <label class="section-label">Current Status</label>
+              <div class="current-status-grid">
+                <div class="field-group">
+                  <label>Pending On <span class="req">*</span></label>
+                  <div class="select-wrap">
+                    <select id="pendingSelect" class="dropdown">
+                      <option value="">— Select —</option>
+                      <option value="CO">CO</option>
+                      <option value="Cx">Cx</option>
+                      <option value="Collab Owner">Collab Owner</option>
+                      <option value="Accounts Team">Accounts Team</option>
+                      <option value="PG">PG</option>
+                      <option value="CSA">CSA</option>
+                      <option value="Others">Others</option>
+                    </select>
+                    <svg class="select-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                  </div>
+                  <div class="field-error hidden" id="err-pending">Please select an option.</div>
+                  <div id="othersWrap" class="others-wrap hidden">
+                    <input type="text" id="othersText" class="others-input" placeholder="Please specify…" />
+                    <div class="field-error hidden" id="err-others">Please specify.</div>
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>Next Contact Date <span class="req">*</span></label>
+                  <input type="date" id="nextdate" class="date-input" />
+                  <div class="field-error hidden" id="err-nextdate">This field is required.</div>
+                </div>
+                <div class="field-group current-status-wide">
+                  <label>Pending Action <span class="req">*</span></label>
+                  <div class="editor-wrap" id="wrap-actionplan">
+                    <div class="rich-editor" id="actionplan" contenteditable="true" data-placeholder="Describe the pending action… (paste or attach images)"></div>
+                    <div class="attach-bar">
+                      <button class="attach-btn" data-target="actionplan">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                        Attach Image
+                      </button>
+                      <input type="file" class="file-input" id="file-actionplan" accept="image/*" multiple hidden />
+                    </div>
+                  </div>
+                  <div class="field-error hidden" id="err-actionplan">Pending Action is required.</div>
                 </div>
               </div>
             </div>
-
-            <div class="field-row">
-              <div class="field-group">
-                <label>Next Action Pending On <span class="req">*</span></label>
-                <div class="select-wrap">
-                  <select id="pendingSelect" class="dropdown">
-                    <option value="">— Select —</option>
-                    <option value="CO">CO</option>
-                    <option value="Cx">Cx</option>
-                    <option value="Collab Owner">Collab Owner</option>
-                    <option value="Accounts Team">Accounts Team</option>
-                    <option value="PG">PG</option>
-                    <option value="CSA">CSA</option>
-                    <option value="Others">Others</option>
-                  </select>
-                  <svg class="select-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                </div>
-                <div class="field-error hidden" id="err-pending">Please select an option.</div>
-                <div id="othersWrap" class="others-wrap hidden">
-                  <input type="text" id="othersText" class="others-input" placeholder="Please specify…" />
-                  <div class="field-error hidden" id="err-others">Please specify.</div>
-                </div>
-              </div>
-
-              <div class="field-group">
-                <label>Next Contact Date / Time <span class="req">*</span></label>
-                <div class="editor-wrap plain-wrap" id="wrap-nextdate">
-                  <div class="rich-editor plain-only" id="nextdate" contenteditable="true" data-placeholder="Enter next contact date / time…"></div>
-                </div>
-                <div class="field-error hidden" id="err-nextdate">This field is required.</div>
-              </div>
-            </div>
-
           </div>
-
           <div id="toast" class="toast hidden"></div>
 
           <div class="actions">

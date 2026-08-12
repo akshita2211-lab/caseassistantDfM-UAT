@@ -577,3 +577,20 @@ label {
   padding: 0 4px;
   line-height: 1;
 }
+
+
+/* Current Status block */
+.hidden { display: none !important; }
+.current-status-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  background: #f8f9fd;
+  border: 1.5px solid var(--border);
+  border-radius: 9px;
+  padding: 12px;
+}
+.current-status-wide { grid-column: 1 / -1; }
+@media (max-width: 520px) {
+  .current-status-grid { grid-template-columns: 1fr; }
+}

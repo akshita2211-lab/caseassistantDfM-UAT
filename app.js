@@ -185,14 +185,22 @@ function showToast(id, msg, isError = false) {
 document.addEventListener('DOMContentLoaded', () => {
 
   /* ── Element refs ── */
+  const contactDateEl = document.getElementById('contactDate');
+  const scopeEl = document.getElementById('scopeAgreed');
+  const contactTypeEl = document.getElementById('contactType');
+  const subsequentScopeWrap = document.getElementById('subsequentScopeWrap');
+  const subsequentScopeEl = document.getElementById('subsequentScope');
+  const contactMethodEl = document.getElementById('contactMethod');
+  const contactMethodOtherWrap = document.getElementById('contactMethodOtherWrap');
+  const contactMethodOtherEl = document.getElementById('contactMethodOtherText');
   const issueEl   = document.getElementById('issue');
   const actionEl  = document.getElementById('action');
+  const envEl = document.getElementById('environmentDetails');
   const planEl    = document.getElementById('actionplan');
   const selectEl  = document.getElementById('pendingSelect');
   const othersW   = document.getElementById('othersWrap');
   const othersEl  = document.getElementById('othersText');
-  const dateEl    = document.getElementById('nextdate');
-  const contactMethodEl = document.getElementById('contactMethod');
+  const nextContactEl = document.getElementById('nextdate');
 
   // Business Impact refs
   const biUsers     = document.getElementById('bi-users');
@@ -203,6 +211,42 @@ document.addEventListener('DOMContentLoaded', () => {
   const biClient    = document.getElementById('bi-client');
   const biFirsttime = document.getElementById('bi-firsttime');
   const biComments  = document.getElementById('bi-comments');
+
+  /* ── IST date helpers ── */
+  function istDate(offsetDays = 0) {
+    const now = new Date();
+    const utc = now.getTime() + (now.getTimezoneOffset() * 60000);
+    const d = new Date(utc + (5.5 * 60 * 60 * 1000));
+    d.setDate(d.getDate() + offsetDays);
+    return d;
+  }
+  function dateToInputValue(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+  function todayISTDateStr() { return dateToInputValue(istDate(0)); }
+  function nextContactDateStr() {
+    const d = istDate(0);
+    const dow = d.getDay(); // 0=Sun, 5=Fri, 6=Sat
+    if (dow === 5) d.setDate(d.getDate() + 3);
+    else if (dow === 6) d.setDate(d.getDate() + 2);
+    else if (dow === 0) d.setDate(d.getDate() + 1);
+    else d.setDate(d.getDate() + 1);
+    return dateToInputValue(d);
+  }
+  function displayDate(iso) {
+    if (!iso) return '';
+    const [y, m, d] = iso.split('-').map(Number);
+    if (!y || !m || !d) return iso;
+    return new Date(y, m - 1, d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+  function setDefaultDatesIfBlank() {
+    if (!contactDateEl.value) contactDateEl.value = todayISTDateStr();
+    if (!nextContactEl.value) nextContactEl.value = nextContactDateStr();
+  }
+  setDefaultDatesIfBlank();
 
   /* ── Views ── */
   function showView(id) {
@@ -218,9 +262,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const link   = document.getElementById('incognitoRegularLink');
       link.href = window.location.href;
       banner.classList.remove('hidden');
-      document.getElementById('incognitoDismiss').addEventListener('click', () => {
-        banner.classList.add('hidden');
-      });
+      document.getElementById('incognitoDismiss').addEventListener('click', () => banner.classList.add('hidden'));
     }
   })();
 
@@ -248,7 +290,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  /* ── Paste images (Issue, Action, Action Plan) ── */
+  /* ── Paste images (Issue, Troubleshooting, Pending Action) ── */
   [issueEl, actionEl, planEl].forEach(editor => {
     editor.addEventListener('paste', e => {
       const items = e.clipboardData?.items || [];
@@ -264,12 +306,27 @@ document.addEventListener('DOMContentLoaded', () => {
     editor.addEventListener('input', () => setError(`err-${editor.id}`, `wrap-${editor.id}`, false));
   });
 
-  /* ── Date: plain text only ── */
-  dateEl.addEventListener('paste', e => {
-    e.preventDefault();
-    document.execCommand('insertText', false, e.clipboardData?.getData('text/plain') || '');
-  });
-  dateEl.addEventListener('input', () => setError('err-nextdate', 'wrap-nextdate', false));
+  /* ── Field behavior ── */
+  function toggleSubsequentScope() {
+    subsequentScopeWrap.classList.toggle('hidden', contactTypeEl.value !== 'Subsequent');
+    if (contactTypeEl.value !== 'Subsequent') subsequentScopeEl.value = 'Same';
+  }
+  function toggleContactMethodOther() {
+    contactMethodOtherWrap.classList.toggle('hidden', contactMethodEl.value !== 'Something Else');
+    if (contactMethodEl.value !== 'Something Else') {
+      contactMethodOtherEl.value = '';
+      contactMethodOtherEl.classList.remove('error');
+      setError('err-contactMethodOther', null, false);
+    }
+  }
+  contactTypeEl.addEventListener('change', () => { contactTypeEl.classList.remove('error'); setError('err-contactType', null, false); toggleSubsequentScope(); });
+  subsequentScopeEl.addEventListener('change', () => { subsequentScopeEl.classList.remove('error'); setError('err-subsequentScope', null, false); });
+  contactMethodEl.addEventListener('change', () => { contactMethodEl.classList.remove('error'); setError('err-contactMethod', null, false); toggleContactMethodOther(); });
+  contactMethodOtherEl.addEventListener('input', () => { contactMethodOtherEl.classList.remove('error'); setError('err-contactMethodOther', null, false); });
+  [contactDateEl, nextContactEl].forEach(el => el.addEventListener('change', () => { el.classList.remove('error'); setError(`err-${el.id}`, null, false); }));
+  [scopeEl, envEl].forEach(el => el.addEventListener('input', () => { el.classList.remove('error'); setError(`err-${el.id}`, null, false); }));
+  toggleSubsequentScope();
+  toggleContactMethodOther();
 
   /* ── Dropdown: Others reveal ── */
   selectEl.addEventListener('change', () => {
@@ -280,7 +337,6 @@ document.addEventListener('DOMContentLoaded', () => {
     setError('err-pending', null, false);
   });
   othersEl.addEventListener('input', () => { othersEl.classList.remove('error'); setError('err-others', null, false); });
-  contactMethodEl.addEventListener('change', () => { contactMethodEl.classList.remove('error'); setError('err-contactMethod', null, false); });
 
   /* ── Financial Risk → show specify ── */
   biFinancial.addEventListener('change', () => {
@@ -288,106 +344,118 @@ document.addEventListener('DOMContentLoaded', () => {
     if (biFinancial.value !== 'Yes') { biFinDetail.value = ''; biFinDetail.classList.remove('error'); setError('err-bi-financial-detail', null, false); }
     biFinancial.classList.remove('error'); setError('err-bi-financial', null, false);
   });
-  [biUsers, biDeadline, biClient, biFirsttime].forEach(el => {
-    el.addEventListener('change', () => { el.classList.remove('error'); setError(`err-bi-${el.id.replace('bi-','').replace('-','').replace('firsttime','firsttime')}`, null, false); });
-  });
+  [biUsers, biDeadline, biClient, biFirsttime].forEach(el => el.addEventListener('change', () => el.classList.remove('error')));
 
   /* ── Validation ── */
   function validate() {
     let ok = true;
+    const reqInput = (el, errId) => {
+      const empty = !String(el.value || '').trim();
+      setError(errId, null, empty); el.classList.toggle('error', empty); if (empty) ok = false;
+    };
+    reqInput(contactDateEl, 'err-contactDate');
+    reqInput(scopeEl, 'err-scopeAgreed');
+    reqInput(contactTypeEl, 'err-contactType');
+    if (contactTypeEl.value === 'Subsequent') reqInput(subsequentScopeEl, 'err-subsequentScope');
+    reqInput(contactMethodEl, 'err-contactMethod');
+    if (contactMethodEl.value === 'Something Else') reqInput(contactMethodOtherEl, 'err-contactMethodOther');
+    reqInput(envEl, 'err-environmentDetails');
+    reqInput(nextContactEl, 'err-nextdate');
+
     const issueEmpty = !issueEl.innerText.trim() && !issueEl.querySelector('img');
     setError('err-issue', 'wrap-issue', issueEmpty); if (issueEmpty) ok = false;
 
     const actionEmpty = !actionEl.innerText.trim() && !actionEl.querySelector('img');
     setError('err-action', 'wrap-action', actionEmpty); if (actionEmpty) ok = false;
 
+    const pendingActionEmpty = !planEl.innerText.trim() && !planEl.querySelector('img');
+    setError('err-actionplan', 'wrap-actionplan', pendingActionEmpty); if (pendingActionEmpty) ok = false;
+
     const pendEmpty = !selectEl.value;
     setError('err-pending', null, pendEmpty); selectEl.classList.toggle('error', pendEmpty); if (pendEmpty) ok = false;
+    if (selectEl.value === 'Others' && !othersEl.value.trim()) { setError('err-others', null, true); othersEl.classList.add('error'); ok = false; }
 
-    if (selectEl.value === 'Others' && !othersEl.value.trim()) {
-      setError('err-others', null, true); othersEl.classList.add('error'); ok = false;
-    }
-    const contactEmpty = !contactMethodEl.value;
-    setError('err-contactMethod', null, contactEmpty); contactMethodEl.classList.toggle('error', contactEmpty); if (contactEmpty) ok = false;
-
-    const dateEmpty = !dateEl.innerText.trim();
-    setError('err-nextdate', 'wrap-nextdate', dateEmpty); if (dateEmpty) ok = false;
-
-    // Financial Risk specify — only validate if Yes selected
-    if (biFinancial.value === 'Yes' && !biFinDetail.value.trim()) {
-      setError('err-bi-financial-detail', null, true); biFinDetail.classList.add('error'); ok = false;
-    } else {
-      setError('err-bi-financial-detail', null, false); biFinDetail.classList.remove('error');
-    }
-
+    if (biFinancial.value === 'Yes' && !biFinDetail.value.trim()) { setError('err-bi-financial-detail', null, true); biFinDetail.classList.add('error'); ok = false; }
+    else { setError('err-bi-financial-detail', null, false); biFinDetail.classList.remove('error'); }
     return ok;
   }
 
   /* ── Collect current state ── */
   function currentState() {
     const bi = {
-      users:           biUsers.value,
-      financial:       biFinancial.value,
+      users: biUsers.value,
+      financial: biFinancial.value,
       financialDetail: biFinDetail.value.trim(),
-      deadline:        biDeadline.value,
-      client:          biClient.value,
-      firsttime:       biFirsttime.value,
-      comments:        biComments.value.trim(),
+      deadline: biDeadline.value,
+      client: biClient.value,
+      firsttime: biFirsttime.value,
+      comments: biComments.value.trim(),
     };
-    const biIsDefault = (
-      bi.users     === '≤10' &&
-      bi.financial === 'No'  &&
-      bi.deadline  === 'No'  &&
-      bi.client    === 'No'  &&
-      bi.firsttime === 'No'  &&
-      !bi.financialDetail    &&
-      !bi.comments
-    );
+    const biIsDefault = (bi.users === '≤10' && bi.financial === 'No' && bi.deadline === 'No' && bi.client === 'No' && bi.firsttime === 'No' && !bi.financialDetail && !bi.comments);
     return {
-      issue:    getEditorHTML(issueEl),
-      action:   getEditorHTML(actionEl),
-      plan:     getEditorHTML(planEl),
-      pending:  selectEl.value,
-      others:   othersEl.value.trim(),
-      date:          dateEl.innerText.trim(),
+      contactDate: contactDateEl.value,
+      scopeAgreed: scopeEl.value.trim() || 'NA',
+      contactType: contactTypeEl.value,
+      subsequentScope: contactTypeEl.value === 'Subsequent' ? subsequentScopeEl.value : '',
       contactMethod: contactMethodEl.value,
-      bi:       biIsDefault ? null : bi,
-      savedAt:  new Date().toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' })
+      contactMethodOther: contactMethodOtherEl.value.trim(),
+      issue: getEditorHTML(issueEl),
+      bi: biIsDefault ? null : bi,
+      environmentDetails: envEl.value.trim() || 'NA',
+      action: getEditorHTML(actionEl),
+      pending: selectEl.value,
+      others: othersEl.value.trim(),
+      plan: getEditorHTML(planEl),
+      nextContactDate: nextContactEl.value,
+      savedAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' })
     };
   }
 
-  /* ── Pending label ── */
-  function pendingLabel(s) {
-    return s.pending === 'Others' && s.others ? `Others — ${s.others}` : s.pending;
-  }
+  function pendingLabel(s) { return s.pending === 'Others' && s.others ? `Others — ${s.others}` : s.pending; }
+  function contactMethodLabel(s) { return s.contactMethod === 'Something Else' && s.contactMethodOther ? `Something Else — ${s.contactMethodOther}` : s.contactMethod; }
 
   /* ── Clear fields ── */
   function clearFields() {
-    issueEl.innerHTML = ''; actionEl.innerHTML = ''; planEl.innerHTML = ''; dateEl.innerHTML = '';
-    selectEl.value = ''; selectEl.classList.remove('error');
-    othersW.classList.add('hidden'); othersEl.value = ''; othersEl.classList.remove('error');
-    ['err-issue','err-action','err-pending','err-others','err-nextdate','err-contactMethod'].forEach(id => document.getElementById(id).classList.add('hidden'));
-    ['wrap-issue','wrap-action','wrap-nextdate'].forEach(id => document.getElementById(id).classList.remove('error'));
-    contactMethodEl.value = ''; contactMethodEl.classList.remove('error');
-    // Business Impact — reset to defaults
+    contactDateEl.value = todayISTDateStr();
+    scopeEl.value = 'NA';
+    contactTypeEl.value = 'Subsequent';
+    subsequentScopeEl.value = 'Same';
+    contactMethodEl.value = 'Email';
+    contactMethodOtherEl.value = '';
+    issueEl.innerHTML = '';
+    envEl.value = 'NA';
+    actionEl.innerHTML = '';
+    planEl.innerHTML = '';
+    selectEl.value = '';
+    othersEl.value = '';
+    nextContactEl.value = nextContactDateStr();
+    othersW.classList.add('hidden');
+    toggleSubsequentScope();
+    toggleContactMethodOther();
+    document.querySelectorAll('#tab1 .field-error').forEach(e => e.classList.add('hidden'));
+    document.querySelectorAll('#tab1 .error').forEach(e => e.classList.remove('error'));
     biUsers.value = '≤10'; biFinancial.value = 'No'; biDeadline.value = 'No'; biClient.value = 'No'; biFirsttime.value = 'No';
-    biFinDetail.value = ''; biComments.value = '';
-    biFinWrap.classList.add('hidden');
-    [biUsers, biFinancial, biDeadline, biClient, biFirsttime, biFinDetail].forEach(el => el.classList.remove('error'));
-    ['err-bi-users','err-bi-financial','err-bi-deadline','err-bi-client','err-bi-firsttime','err-bi-financial-detail'].forEach(id => document.getElementById(id).classList.add('hidden'));
+    biFinDetail.value = ''; biComments.value = ''; biFinWrap.classList.add('hidden');
   }
 
   /* ── Restore state into fields ── */
   function restoreState(s) {
+    contactDateEl.value = s.contactDate || s.contactDateIso || todayISTDateStr();
+    scopeEl.value = s.scopeAgreed || 'NA';
+    contactTypeEl.value = s.contactType || 'Subsequent';
+    subsequentScopeEl.value = s.subsequentScope || 'Same';
+    contactMethodEl.value = s.contactMethod || '';
+    contactMethodOtherEl.value = s.contactMethodOther || '';
     issueEl.innerHTML  = s.issue  || '';
+    envEl.value = s.environmentDetails || 'NA';
     actionEl.innerHTML = s.action || '';
     planEl.innerHTML   = s.plan   || '';
     selectEl.value     = s.pending || '';
     othersEl.value     = s.others  || '';
-    dateEl.innerHTML   = s.date    || '';
+    nextContactEl.value = s.nextContactDate || s.date || nextContactDateStr();
     othersW.classList.toggle('hidden', s.pending !== 'Others');
-    contactMethodEl.value = s.contactMethod || '';
-    // Business Impact
+    toggleSubsequentScope();
+    toggleContactMethodOther();
     const bi = s.bi || {};
     biUsers.value     = bi.users     || '≤10';
     biFinancial.value = bi.financial || 'No';
@@ -404,40 +472,24 @@ document.addEventListener('DOMContentLoaded', () => {
     const norm = (html) => htmlToPlainText(html || '').trim().toLowerCase().replace(/\s+/g, ' ');
     const bi = s.bi || {};
     return [
-      norm(s.issue),
-      norm(s.action),
-      norm(s.plan),
-      (s.pending || '').trim().toLowerCase(),
-      (s.others  || '').trim().toLowerCase(),
-      (s.date    || '').trim().toLowerCase(),
-      (s.contactMethod || '').toLowerCase(),
-      bi.users || '', bi.financial || '', bi.financialDetail || '',
-      bi.deadline || '', bi.client || '', bi.firsttime || '', bi.comments || '',
+      s.contactDate || '', (s.scopeAgreed || '').toLowerCase(), s.contactType || '', s.subsequentScope || '',
+      s.contactMethod || '', (s.contactMethodOther || '').toLowerCase(), norm(s.issue),
+      bi.users || '', bi.financial || '', bi.financialDetail || '', bi.deadline || '', bi.client || '', bi.firsttime || '', bi.comments || '',
+      (s.environmentDetails || '').toLowerCase(), norm(s.action), (s.pending || '').toLowerCase(), (s.others || '').toLowerCase(), norm(s.plan), s.nextContactDate || s.date || ''
     ].join('|||');
   }
 
-  // Returns 'saved' | 'merged' | 'empty' via onDone(result)
   function saveCurrentToHistory(onDone) {
     const s = currentState();
-    if (!s.issue && !s.action && !s.pending && !s.date) { if (onDone) onDone('empty'); return; }
-
+    if (!s.issue && !s.action && !s.plan && !s.pending) { if (onDone) onDone('empty'); return; }
     loadHistory(list => {
       const key = entryKey(s);
       const dupeIdx = list.findIndex(e => entryKey(e) === key);
-
       let merged = false;
-      if (dupeIdx !== -1) {
-        list = list.filter(e => entryKey(e) !== key);
-        merged = true;
-      }
-
+      if (dupeIdx !== -1) { list = list.filter(e => entryKey(e) !== key); merged = true; }
       list.unshift(s);
       if (list.length > MAX_HISTORY) list = list.slice(0, MAX_HISTORY);
-
-      saveHistory(list, () => {
-        updateBadge(list);
-        if (onDone) onDone(merged ? 'merged' : 'saved');
-      });
+      saveHistory(list, () => { updateBadge(list); if (onDone) onDone(merged ? 'merged' : 'saved'); });
     });
   }
 
@@ -449,7 +501,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  /* ══ CLEAR ══ */
   document.getElementById('btnClear').addEventListener('click', () => {
     if (!confirm('Save to history and clear all fields?')) return;
     saveCurrentToHistory(result => {
@@ -463,18 +514,20 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnCopy').addEventListener('click', async () => {
     if (!validate()) return;
     const s = currentState();
-    const issueResized  = await resizeEditorImages(s.issue);
+    const issueResized = await resizeEditorImages(s.issue);
     const actionResized = await resizeEditorImages(s.action);
-    const planResized    = await resizeEditorImages(s.plan);
-    const planEmpty = !htmlToPlainText(s.plan).trim() && !s.plan.includes('<img');
-
-    const rows = [
-      ['Issue',                    issueResized],
-      ['Contact Method',           escapeHtml(s.contactMethod || '—')],
-      ['Action Taken',             actionResized],
-    ];
-    // Business Impact — only include if user changed from defaults
+    const planResized = await resizeEditorImages(s.plan);
     const bi = s.bi;
+    const rows = [
+      ['Contact Date', escapeHtml(displayDate(s.contactDate))],
+      ['Scope Agreed with Customer', escapeHtml(s.scopeAgreed)],
+      ['Contact Type', escapeHtml(s.contactType)],
+    ];
+    if (s.contactType === 'Subsequent') rows.push(['If Subsequent, Scope Same or Changed', escapeHtml(s.subsequentScope)]);
+    rows.push(
+      ['Contact Method', escapeHtml(contactMethodLabel(s))],
+      ['Issue', issueResized]
+    );
     if (bi) {
       const biSummary = [
         `Users Impacted: ${bi.users}`,
@@ -486,14 +539,16 @@ document.addEventListener('DOMContentLoaded', () => {
       ].filter(Boolean).join('\n');
       rows.push(['Business Impact', escapeHtml(biSummary)]);
     }
-    if (!planEmpty) rows.push(['Next Action / Action Plan', planResized]);
     rows.push(
-      ['Next Action Pending On',   escapeHtml(pendingLabel(s))],
-      ['Next Contact Date / Time', escapeHtml(s.date)],
+      ['Environment Details', escapeHtml(s.environmentDetails)],
+      ['Troubleshooting Performed', actionResized],
+      ['Current Status - Pending On', escapeHtml(pendingLabel(s))],
+      ['Current Status - Pending Action', planResized],
+      ['Current Status - Next Contact Date', escapeHtml(displayDate(s.nextContactDate))]
     );
     const htmlTable = buildHTMLTable(rows);
     const plain = rows.map(([l, c]) => {
-      const v = (l === 'Issue' || l === 'Action Taken' || l === 'Next Action / Action Plan') ? htmlToPlainText(c)
+      const v = (l === 'Issue' || l === 'Troubleshooting Performed' || l === 'Current Status - Pending Action') ? htmlToPlainText(c)
                 : c.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
       return `${l}\t${v || '—'}`;
     }).join('\n');
@@ -522,214 +577,74 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnEmail').addEventListener('click', async () => {
     if (!validate()) return;
     const s = currentState();
-
-    const issueHTML  = await resizeEditorImages(s.issue);
+    const issueHTML = await resizeEditorImages(s.issue);
     const actionHTML = await resizeEditorImages(s.action);
-    const planHTML    = await resizeEditorImages(s.plan);
-    const planEmpty = !htmlToPlainText(s.plan).trim() && !s.plan.includes('<img');
-
-    // Split an editor's HTML into interleaved text-blocks and image-blocks
-    function buildSectionRows(html) {
-      const tmp = document.createElement('div');
-      tmp.innerHTML = html;
-
-      const rows = [];
-      let textBuf = '';
-
-      function flushText() {
-        const t = textBuf.trim();
-        if (t) rows.push({ type: 'text', html: textBuf });
-        textBuf = '';
-      }
-
-      tmp.childNodes.forEach(node => {
-        if (node.nodeType === Node.TEXT_NODE) {
-          textBuf += node.textContent;
-        } else if (node.nodeName === 'IMG') {
-          flushText();
-          rows.push({ type: 'img', src: node.src });
-        } else if (node.nodeName === 'BR') {
-          textBuf += '\n';
-        } else {
-          const innerImgs = node.querySelectorAll('img');
-          if (innerImgs.length === 0) {
-            textBuf += node.innerHTML || node.textContent;
-          } else {
-            flushText();
-            node.childNodes.forEach(child => {
-              if (child.nodeName === 'IMG') {
-                flushText();
-                rows.push({ type: 'img', src: child.src });
-              } else {
-                textBuf += child.textContent || '';
-              }
-            });
-          }
-        }
-      });
-      flushText();
-
-      let out = '';
-      for (const row of rows) {
-        if (row.type === 'text') {
-          const safe = row.html.replace(/\n/g, '<br>');
-          out += `<div style="margin:0 0 6px 0;padding:6px 10px;background:#f5f6fa;border-left:3px solid #0f6cbd;font-size:13px;line-height:1.6;word-break:break-word">${safe}</div>`;
-        } else {
-          out += `<div style="margin:6px 0"><img src="${row.src}" style="max-width:100%;height:auto;display:block;border:1px solid #e0e0e0;border-radius:4px" /></div>`;
-        }
-      }
-      return out || `<div style="padding:6px 10px;background:#f5f6fa;border-left:3px solid #0f6cbd;color:#aaa">—</div>`;
-    }
-
-    const issueParts  = buildSectionRows(issueHTML);
-    const actionParts = buildSectionRows(actionHTML);
-    const planParts    = buildSectionRows(planHTML);
-
-    function humanise(html) {
-      return html
-        .replace(/\bCx\b/g, 'you')
-        .replace(/\bcustomer\b/gi, 'you')
-        .replace(/\bCustomer\b/g, 'You')
-        .replace(/\bthe customer\b/gi, 'you')
-        .replace(/\bThe customer\b/g, 'You')
-        .replace(/\bclient\b/gi, 'you')
-        .replace(/\bClient\b/g, 'You');
-    }
-
-    // Map "Next Action Pending On" → "Next Action Owner"
-    function nextActionOwner(s) {
-      switch (s.pending) {
-        case 'CO':
-        case 'Collab Owner':       return 'Microsoft Support';
-        case 'PG':                 return 'Microsoft Product Group';
-        case 'Cx':                 return 'You';
-        case 'CSA':
-        case 'Accounts Team':      return 'Microsoft Accounts Team';
-        case 'Others':             return s.others || '—';
-        default:                   return s.pending || '—';
-      }
-    }
-
-    const label = (t) => `<p style="margin:0 0 4px 0;font-weight:700;font-size:13px;color:#1e1e2e;text-decoration:underline">${t}</p>`;
-    const line  = (t) => `<p style="margin:0 0 8px 0;font-size:13px">${t}</p>`;
-    const gap   = `<p style="margin:0;font-size:13px;line-height:1">&nbsp;</p>`;
-
-    // Decide whether the date value is meaningful enough to show in the email.
-    // Skip if empty, or clearly a "not applicable" type response.
-    function isShowableDate(v) {
-      const t = (v || '').trim();
-      if (!t) return false;
-      const skipWords = /^(na|n\/a|no|none|nil|not applicable|--*|—)$/i;
-      return !skipWords.test(t);
-    }
-    const showDate = isShowableDate(s.date);
-    const dateBlock = showDate ? `
-${gap}
-${label('Next Contact Date')}
-${line(escapeHtml(s.date))}` : '';
-
-    // Build Business Impact block for email (only if user changed from defaults)
+    const planHTML = await resizeEditorImages(s.plan);
+    const label = (t) => `<p><strong>${t}</strong></p>`;
+    const line = (t) => `<p>${t}</p>`;
     const bi = s.bi;
-    const biEmailBlock = bi ? (() => {
-      const rows = [
-        `Users Impacted: ${bi.users}`,
-        `Financial Risk: ${bi.financial}${bi.financial === 'Yes' && bi.financialDetail ? ` (${bi.financialDetail})` : ''}`,
-        `Deadline at Risk: ${bi.deadline}`,
-        `Client Acquisition / Project Loss Risk: ${bi.client}`,
-        `First Time Implementation: ${bi.firsttime}`,
-        bi.comments ? `Additional Comments: ${bi.comments}` : '',
-      ].filter(Boolean).map(r => `<p style="margin:0 0 4px 0;font-size:13px">${escapeHtml(r)}</p>`).join('');
-      return `\n${gap}\n${label('Impact')}\n<div style="padding:6px 10px;background:#f5f6fa;border-left:3px solid #0f6cbd;font-size:13px;line-height:1.6">${rows}</div>`;
-    })() : '';
-
-    let bodyHTML;
-    if (planEmpty) {
-      bodyHTML = `
-${label('Issue')}
-${humanise(issueParts)}${biEmailBlock}
-${gap}
-${label('Action Taken')}
-${humanise(actionParts)}${dateBlock}`;
-    } else {
-      bodyHTML = `
-${label('Issue')}
-${humanise(issueParts)}${biEmailBlock}
-${gap}
-${label('Action Taken')}
-${humanise(actionParts)}
-${gap}
-${label('Action Plan')}
-${humanise(planParts)}
-${gap}
-${label('Next Action Owner')}
-${line(escapeHtml(nextActionOwner(s)))}${dateBlock}`;
-    }
-
-    const emailHTML = `<div style="font-family:Segoe UI,Arial,sans-serif;color:#1e1e2e;line-height:1.6;max-width:680px">
-${line('Hi,')}
-${line('Hope you are doing well. Please find below a quick update on the case.')}
-${bodyHTML}
-${gap}
-${line('Please feel free to reach out if you have any questions.')}
-${line('Regards')}
-</div>`.trim();
-
+    const biBlock = bi ? label('Business Impact') + line(escapeHtml([
+      `Users Impacted: ${bi.users}`,
+      `Financial Risk: ${bi.financial}${bi.financial === 'Yes' && bi.financialDetail ? ` (${bi.financialDetail})` : ''}`,
+      `Deadline at Risk: ${bi.deadline}`,
+      `Client Acquisition / Project Loss Risk: ${bi.client}`,
+      `First Time Implementation: ${bi.firsttime}`,
+      bi.comments ? `Additional Comments: ${bi.comments}` : '',
+    ].filter(Boolean).join('\n')).replace(/\n/g, '<br>')) : '';
+    const emailHTML = `
+      ${line('Hi,')}
+      ${line('Hope you are doing well. Please find below a quick update on the case.')}
+      ${label('Contact Details')}
+      ${line(`Contact Date: ${escapeHtml(displayDate(s.contactDate))}<br>Scope Agreed with Customer: ${escapeHtml(s.scopeAgreed)}<br>Contact Type: ${escapeHtml(s.contactType)}${s.contactType === 'Subsequent' ? `<br>Scope Same or Changed: ${escapeHtml(s.subsequentScope)}` : ''}<br>Contact Method: ${escapeHtml(contactMethodLabel(s))}`)}
+      ${label('Issue')}${issueHTML || '—'}
+      ${biBlock}
+      ${label('Environment Details')}${line(escapeHtml(s.environmentDetails))}
+      ${label('Troubleshooting Performed')}${actionHTML || '—'}
+      ${label('Current Status')}
+      ${line(`Pending On: ${escapeHtml(pendingLabel(s))}<br>Pending Action: ${planHTML || '—'}<br>Next Contact Date: ${escapeHtml(displayDate(s.nextContactDate))}`)}
+      ${line('Please feel free to reach out if you have any questions.')}
+      ${line('Regards')}
+    `.trim();
     const preview = document.getElementById('emailPreview');
     preview.innerHTML = emailHTML;
     preview._htmlContent = emailHTML;
     showView('viewEmail');
   });
 
-  /* ══ COPY EMAIL ══ */
   document.getElementById('btnCopyEmail').addEventListener('click', async () => {
     const preview = document.getElementById('emailPreview');
     const htmlContent = preview._htmlContent || preview.innerHTML;
-    const plainText   = htmlToPlainText(htmlContent);
+    const plainText = htmlToPlainText(htmlContent);
     try {
       if (navigator.clipboard && window.ClipboardItem) {
         await navigator.clipboard.write([new ClipboardItem({
-          'text/html':  new Blob([htmlContent], { type: 'text/html' }),
-          'text/plain': new Blob([plainText],   { type: 'text/plain' }),
+          'text/html': new Blob([htmlContent], { type: 'text/html' }),
+          'text/plain': new Blob([plainText], { type: 'text/plain' }),
         })]);
-      } else {
-        await navigator.clipboard.writeText(plainText);
-      }
+      } else { await navigator.clipboard.writeText(plainText); }
       showToast('toastEmail', '✅ Email copied!');
-    } catch {
-      showToast('toastEmail', '❌ Could not copy.', true);
-    }
+    } catch { showToast('toastEmail', '❌ Could not copy.', true); }
   });
 
   /* ══ HISTORY view ══ */
-  document.getElementById('btnHistory').addEventListener('click', () => {
-    document.getElementById('historySearch').value = '';
-    renderHistory();
-    showView('viewHistory');
-  });
+  document.getElementById('btnHistory').addEventListener('click', () => { document.getElementById('historySearch').value = ''; renderHistory(); showView('viewHistory'); });
   document.getElementById('btnBackMain').addEventListener('click', () => showView('viewMain'));
   document.getElementById('btnBackEmail').addEventListener('click', () => showView('viewMain'));
   document.getElementById('btnBackEmail2').addEventListener('click', () => showView('viewMain'));
-
-  /* ── Search input — live filter ── */
   document.getElementById('historySearch').addEventListener('input', renderHistory);
 
-  /* ── Clear all history ── */
-  /* ── Export history ── */
   document.getElementById('btnExportHistory').addEventListener('click', () => {
     loadHistory(list => {
       if (list.length === 0) { showToast('toast', 'No history to export.', true); return; }
       const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' });
-      const url  = URL.createObjectURL(blob);
-      const a    = document.createElement('a');
-      a.href     = url;
-      a.download = `case-history-${new Date().toISOString().slice(0,10)}.json`;
-      a.click();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `case-history-${new Date().toISOString().slice(0,10)}.json`; a.click();
       URL.revokeObjectURL(url);
       showToast('toast', '✅ History exported!');
     });
   });
 
-  /* ── Import history ── */
   document.getElementById('importFileInput').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -740,122 +655,63 @@ ${line('Regards')}
         if (!Array.isArray(imported)) throw new Error('Invalid format');
         loadHistory(existing => {
           const merged = [...imported, ...existing];
-          const seen   = new Set();
-          const deduped = merged.filter(item => {
-            const k = entryKey(item);
-            if (seen.has(k)) return false;
-            seen.add(k); return true;
-          }).slice(0, MAX_HISTORY);
-          saveHistory(deduped, () => {
-            updateBadge(deduped);
-            renderHistory();
-            showToast('toast', `✅ Imported ${imported.length} entries — merged with existing history.`);
-          });
+          const seen = new Set();
+          const deduped = merged.filter(item => { const k = entryKey(item); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, MAX_HISTORY);
+          saveHistory(deduped, () => { updateBadge(deduped); renderHistory(); showToast('toast', `✅ Imported ${imported.length} entries — merged with existing history.`); });
         });
-      } catch {
-        showToast('toast', '❌ Invalid file. Please use a previously exported JSON file.', true);
-      }
+      } catch { showToast('toast', '❌ Invalid file. Please use a previously exported JSON file.', true); }
     };
-    reader.readAsText(file);
-    e.target.value = '';
+    reader.readAsText(file); e.target.value = '';
   });
 
-  /* ── Clear all history ── */
   document.getElementById('btnClearHistory').addEventListener('click', () => {
     if (!confirm('Clear all history?')) return;
-    saveHistory([], () => {
-      updateBadge([]);
-      renderHistory();
-    });
+    saveHistory([], () => { updateBadge([]); renderHistory(); });
   });
 
-  /* ── Render history cards ── */
   function renderHistory() {
     const query = (document.getElementById('historySearch').value || '').trim().toLowerCase();
     loadHistory(list => {
       const container = document.getElementById('historyList');
       container.innerHTML = '';
-
-      // Filter by issue text if query is present
-      const filtered = query
-        ? list.filter(item => htmlToPlainText(item.issue || '').toLowerCase().includes(query))
-        : list;
-
-      if (list.length === 0) {
-        container.innerHTML = '<div class="history-empty">No history yet.<br>Save or copy a note to see it here.</div>';
-        return;
-      }
-      if (filtered.length === 0) {
-        container.innerHTML = `<div class="history-empty">No results for "<strong>${escapeHtml(query)}</strong>".</div>`;
-        return;
-      }
-
-      filtered.forEach((item, idx) => {
-        // Use original index for deletion (so splice hits the right entry)
+      const filtered = query ? list.filter(item => [item.issue, item.action, item.plan, item.scopeAgreed, item.environmentDetails].some(v => htmlToPlainText(v || '').toLowerCase().includes(query))) : list;
+      if (list.length === 0) { container.innerHTML = '<div class="history-empty">No history yet.<br>Save or copy a note to see it here.</div>'; return; }
+      if (filtered.length === 0) { container.innerHTML = `<div class="history-empty">No results for "${escapeHtml(query)}".</div>`; return; }
+      filtered.forEach((item) => {
         const origIdx = list.indexOf(item);
         const card = document.createElement('div');
         card.className = 'history-card';
-
-        const snippetIssue  = htmlToPlainText(item.issue  || '').slice(0, 70) || '—';
-        const snippetAction = htmlToPlainText(item.action || '').slice(0, 70) || '—';
-        const snippetPlan   = htmlToPlainText(item.plan   || '').slice(0, 70);
+        const issueSnippet = htmlToPlainText(item.issue || '').slice(0, 70) || '—';
+        const actionSnippet = htmlToPlainText(item.action || '').slice(0, 70) || '—';
+        const planSnippet = htmlToPlainText(item.plan || '').slice(0, 70) || '—';
         const bi = item.bi || {};
-        const biSnippet = bi.users ? `${bi.users} users · Financial: ${bi.financial || '—'} · Deadline: ${bi.deadline || '—'}` : '';
-
-        // Highlight matched query in issue snippet
-        function highlight(text) {
-          if (!query) return escapeHtml(text);
-          const idx = text.toLowerCase().indexOf(query);
-          if (idx === -1) return escapeHtml(text);
-          return escapeHtml(text.slice(0, idx))
-            + `<mark style="background:#fff0a0;border-radius:2px">${escapeHtml(text.slice(idx, idx + query.length))}</mark>`
-            + escapeHtml(text.slice(idx + query.length));
-        }
-
+        const biSnippet = bi.users ? `${bi.users} users · Financial: ${bi.financial || '—'} · Deadline: ${bi.deadline || '—'}` : 'Default';
         card.innerHTML = `
           <div class="history-card-header">
             <span class="history-card-time">${item.savedAt || ''}</span>
-            <button class="history-card-del" title="Delete">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
-              </svg>
-            </button>
+            <button class="history-card-del" title="Delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
           </div>
           <div class="history-card-body">
-            <div class="history-row"><span class="history-label">Issue</span><span class="history-value">${highlight(snippetIssue)}${item.issue && item.issue.length > 70 ? '…' : ''}</span></div>
-            <div class="history-row"><span class="history-label">Contact</span><span class="history-value">${escapeHtml(item.contactMethod || '—')}</span></div>
-            ${biSnippet ? `<div class="history-row"><span class="history-label">Impact</span><span class="history-value">${escapeHtml(biSnippet)}</span></div>` : ''}
-            <div class="history-row"><span class="history-label">Action</span><span class="history-value">${escapeHtml(snippetAction)}${item.action && item.action.length > 70 ? '…' : ''}</span></div>
-            ${snippetPlan ? `<div class="history-row"><span class="history-label">Plan</span><span class="history-value">${escapeHtml(snippetPlan)}${item.plan && item.plan.length > 70 ? '…' : ''}</span></div>` : ''}
-            <div class="history-row"><span class="history-label">Pending</span><span class="history-value">${escapeHtml(pendingLabel(item) || '—')}</span></div>
-            <div class="history-row"><span class="history-label">Date</span><span class="history-value">${escapeHtml(item.date || '—')}</span></div>
+            <div class="history-row"><span class="history-label">Contact</span><span class="history-value">${escapeHtml(displayDate(item.contactDate || item.contactDateIso || ''))} · ${escapeHtml(contactMethodLabel(item) || '—')} · ${escapeHtml(item.contactType || '—')}</span></div>
+            <div class="history-row"><span class="history-label">Scope</span><span class="history-value">${escapeHtml(item.scopeAgreed || 'NA')}${item.contactType === 'Subsequent' ? ` · ${escapeHtml(item.subsequentScope || 'Same')}` : ''}</span></div>
+            <div class="history-row"><span class="history-label">Issue</span><span class="history-value">${escapeHtml(issueSnippet)}${item.issue && item.issue.length > 70 ? '…' : ''}</span></div>
+            <div class="history-row"><span class="history-label">Impact</span><span class="history-value">${escapeHtml(biSnippet)}</span></div>
+            <div class="history-row"><span class="history-label">Env</span><span class="history-value">${escapeHtml(item.environmentDetails || 'NA')}</span></div>
+            <div class="history-row"><span class="history-label">Troubleshooting</span><span class="history-value">${escapeHtml(actionSnippet)}${item.action && item.action.length > 70 ? '…' : ''}</span></div>
+            <div class="history-row"><span class="history-label">Pending</span><span class="history-value">${escapeHtml(pendingLabel(item) || '—')} · ${escapeHtml(planSnippet)} · NC: ${escapeHtml(displayDate(item.nextContactDate || item.date || ''))}</span></div>
           </div>`;
-
-        card.querySelector('.history-card-body').addEventListener('click', () => {
-          restoreState(item);
-          showView('viewMain');
-        });
-        card.querySelector('.history-card-header').addEventListener('click', e => {
-          if (!e.target.closest('.history-card-del')) {
-            restoreState(item);
-            showView('viewMain');
-          }
-        });
-
+        const restore = () => { restoreState(item); showView('viewMain'); };
+        card.querySelector('.history-card-body').addEventListener('click', restore);
+        card.querySelector('.history-card-header').addEventListener('click', e => { if (!e.target.closest('.history-card-del')) restore(); });
         card.querySelector('.history-card-del').addEventListener('click', e => {
           e.stopPropagation();
-          loadHistory(l => {
-            l.splice(origIdx, 1);
-            saveHistory(l, () => { updateBadge(l); renderHistory(); });
-          });
+          loadHistory(l => { l.splice(origIdx, 1); saveHistory(l, () => { updateBadge(l); renderHistory(); }); });
         });
-
         container.appendChild(card);
       });
     });
   }
 });
-
 
 /* ═══════════════════════════════════════════════════════
    TAB SWITCHING + INTERNAL TITLE GENERATOR
