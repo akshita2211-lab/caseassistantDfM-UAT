@@ -516,49 +516,56 @@ document.addEventListener('DOMContentLoaded', () => {
     const issueResized = await resizeEditorImages(s.issue);
     const actionResized = await resizeEditorImages(s.action);
     const planResized = await resizeEditorImages(s.plan);
-    const bi = s.bi;
-    const rows = [
-      ['Contact Date', escapeHtml(displayDate(s.contactDate))],
-      ['Scope Agreed with Customer', escapeHtml(s.scopeAgreed)],
-      ['Contact Type', escapeHtml(s.contactType)],
-    ];
-    if (s.contactType === 'Subsequent') rows.push(['If Subsequent, Scope Same or Changed', escapeHtml(s.subsequentScope)]);
-    rows.push(
-      ['Contact Method', escapeHtml(contactMethodLabel(s))],
-      ['Issue', issueResized]
-    );
-    if (bi) {
-      const biSummary = [
-        `Users Impacted: ${bi.users}`,
-        `Financial Risk: ${bi.financial}${bi.financial === 'Yes' && bi.financialDetail ? ` (${bi.financialDetail})` : ''}`,
-        `Deadline at Risk: ${bi.deadline}`,
-        `Client Acquisition/Project Loss Risk: ${bi.client}`,
-        `First Time Implementation: ${bi.firsttime}`,
-        bi.comments ? `Comments: ${bi.comments}` : '',
-      ].filter(Boolean).join('\n');
-      rows.push(['Business Impact', escapeHtml(biSummary)]);
-    }
-    const currentStatusHtml = [
-      `<div><strong>Pending On:</strong> ${escapeHtml(pendingLabel(s))}</div>`,
-      `<div><strong>Pending Action:</strong><br>${planResized || '—'}</div>`,
-      `<div><strong>Next Contact Date:</strong> ${escapeHtml(displayDate(s.nextContactDate))}</div>`
-    ].join('');
-    rows.push(
-      ['Environment Details', escapeHtml(s.environmentDetails)],
-      ['Troubleshooting Performed', actionResized],
-      ['Current Status', currentStatusHtml]
-    );
-    const htmlTable = buildHTMLTable(rows);
-    const plain = rows.map(([l, c]) => {
-      const v = (l === 'Issue' || l === 'Troubleshooting Performed' || l === 'Current Status') ? htmlToPlainText(c)
-                : c.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
-      return `${l}\t${v || '—'}`;
-    }).join('\n');
+    const bi = s.bi || {};
+    const contactTypeText = s.contactType === 'Initial' ? 'Initial Contact' : 'Subsequent Contact';
+    const financialText = `${bi.financial || 'No'}${bi.financial === 'Yes' && bi.financialDetail ? ` (${bi.financialDetail})` : ''}`;
+    const businessImpactPlain = [
+      `Users Impacted: ${bi.users || '≤10'}`,
+      `Financial Risk: ${financialText}`,
+      `Deadline at Risk: ${bi.deadline || 'No'}`,
+      `Client Acquisition / Project Loss Risk: ${bi.client || 'No'}`,
+      `First Time Implementation: ${bi.firsttime || 'No'}`,
+      bi.comments ? `Comments: ${bi.comments}` : '',
+    ].filter(Boolean).join('\n');
+    const businessImpactHtml = businessImpactPlain.split('\n').map(escapeHtml).join('<br>');
+
+    const htmlContent = `
+      <div style="font-family:Segoe UI,Arial,sans-serif;font-size:13px;line-height:1.55;">
+        <p><strong>1. Contact Date:</strong><br>${escapeHtml(displayDate(s.contactDate))}</p>
+        <p><strong>2. Scope Agreed with Customer:</strong><br>${escapeHtml(s.scopeAgreed)}</p>
+        <p><strong>3. Contact Type:</strong><br>${escapeHtml(contactTypeText)}${s.contactType === 'Subsequent' ? `<br>&nbsp;&nbsp;&nbsp;- If Subsequent: Scope same or changed?<br>&nbsp;&nbsp;&nbsp;${escapeHtml(s.subsequentScope)}` : ''}</p>
+        <p><strong>4. Contact Method:</strong><br>${escapeHtml(contactMethodLabel(s))}</p>
+        <p><strong>5. Issue:</strong><br>${issueResized || '—'}</p>
+        <p><strong>6. Business Impact:</strong><br>${businessImpactHtml}</p>
+        <p><strong>7. Environment Details:</strong><br>${escapeHtml(s.environmentDetails)}</p>
+        <p><strong>8. Troubleshooting Performed:</strong><br>${actionResized || '—'}</p>
+        <p><strong>9. Current Status:</strong><br>
+          &nbsp;&nbsp;&nbsp;- Pending On:<br>
+          &nbsp;&nbsp;&nbsp;${escapeHtml(pendingLabel(s))}<br>
+          &nbsp;&nbsp;&nbsp;- Pending Action:<br>
+          &nbsp;&nbsp;&nbsp;${planResized || '—'}<br>
+          &nbsp;&nbsp;&nbsp;- Next Contact Date:<br>
+          &nbsp;&nbsp;&nbsp;${escapeHtml(displayDate(s.nextContactDate))}
+        </p>
+      </div>
+    `.trim();
+
+    const plain = [
+      `1. Contact Date:\n${displayDate(s.contactDate)}`,
+      `2. Scope Agreed with Customer:\n${s.scopeAgreed || '—'}`,
+      `3. Contact Type:\n${contactTypeText}${s.contactType === 'Subsequent' ? `\n   - If Subsequent: Scope same or changed?\n   ${s.subsequentScope || '—'}` : ''}`,
+      `4. Contact Method:\n${contactMethodLabel(s) || '—'}`,
+      `5. Issue:\n${htmlToPlainText(issueResized) || '—'}`,
+      `6. Business Impact:\n${businessImpactPlain}`,
+      `7. Environment Details:\n${s.environmentDetails || '—'}`,
+      `8. Troubleshooting Performed:\n${htmlToPlainText(actionResized) || '—'}`,
+      `9. Current Status:\n   - Pending On:\n   ${pendingLabel(s) || '—'}\n   - Pending Action:\n   ${htmlToPlainText(planResized) || '—'}\n   - Next Contact Date:\n   ${displayDate(s.nextContactDate) || '—'}`,
+    ].join('\n\n');
 
     try {
       if (navigator.clipboard && window.ClipboardItem) {
         await navigator.clipboard.write([new ClipboardItem({
-          'text/html':  new Blob([htmlTable], { type: 'text/html' }),
+          'text/html':  new Blob([htmlContent], { type: 'text/html' }),
           'text/plain': new Blob([plain],     { type: 'text/plain' }),
         })]);
       } else {
